@@ -1,0 +1,127 @@
+import Foundation
+import Testing
+@testable import TotalTossupMoshpitTool
+
+struct GridCellTests {
+    @Test func flipLabelsMatchThePrintedSheets() {
+        #expect(GridCell(row: 0, column: 0).flipLabel == "0000")
+        #expect(GridCell(row: 3, column: 3).flipLabel == "1111")
+        #expect(GridCell(row: 0, column: 3).flipLabel == "0011")
+        #expect(GridCell(row: 3, column: 0).flipLabel == "1100")
+        #expect(GridCell(row: 2, column: 1).flipLabel == "1001")
+    }
+
+    @Test func flipsRoundTripForEveryCell() {
+        #expect(GridCell.all.count == 16)
+        for cell in GridCell.all {
+            #expect(GridCell(flips: cell.flipLabel) == cell)
+        }
+        #expect(Set(GridCell.all.map(\.flipLabel)).count == 16)
+    }
+
+    @Test func badFlipsAreRejected() {
+        #expect(GridCell(flips: "") == nil)
+        #expect(GridCell(flips: "010") == nil)
+        #expect(GridCell(flips: "01012") == nil)
+        #expect(GridCell(flips: "01a1") == nil)
+    }
+
+    @Test func theLastFlipChoosesBetweenPairPartners() {
+        for cell in GridCell.all {
+            let partner = cell.pairPartner
+            #expect(partner != cell)
+            #expect(partner.pairPartner == cell)
+            #expect(partner.row == cell.row)
+            #expect(partner.pairInRow == cell.pairInRow)
+            #expect(partner.flipLabel.dropLast() == cell.flipLabel.dropLast())
+        }
+    }
+
+    @Test func neighboursStayOnTheGrid() {
+        #expect(GridCell(row: 0, column: 0).neighbours.count == 2)
+        #expect(GridCell(row: 0, column: 1).neighbours.count == 3)
+        #expect(GridCell(row: 1, column: 1).neighbours.count == 4)
+    }
+}
+
+struct FootprintTests {
+    @Test func shapesAreNormalised() {
+        let shifted = Footprint([.init(rows: 2, columns: 3), .init(rows: 3, columns: 3), .init(rows: 2, columns: 3)])
+        #expect(shifted.offsets == [.init(rows: 0, columns: 0), .init(rows: 1, columns: 0)])
+        #expect(shifted == Footprint.rectangle(rows: 2, columns: 1))
+        #expect(Footprint([]) == .single)
+    }
+
+    @Test func largeSquareCoversFourCells() {
+        let cells = Footprint.largeSquare.cells(at: GridCell(row: 1, column: 1))
+        #expect(Set(cells) == [
+            GridCell(row: 1, column: 1), GridCell(row: 1, column: 2),
+            GridCell(row: 2, column: 1), GridCell(row: 2, column: 2),
+        ])
+    }
+
+    @Test func fittingAndClamping() {
+        let square = Footprint.largeSquare
+        #expect(square.fits(at: GridCell(row: 2, column: 2)))
+        #expect(!square.fits(at: GridCell(row: 3, column: 2)))
+        #expect(square.clampedAnchor(near: GridCell(row: 3, column: 3)) == GridCell(row: 2, column: 2))
+        #expect(square.clampedAnchor(near: GridCell(row: -1, column: 1)) == GridCell(row: 0, column: 1))
+        #expect(Footprint.rectangle(rows: 5, columns: 1).clampedAnchor(near: GridCell(row: 0, column: 0)) == nil)
+    }
+
+    @Test func shapesNeedNotCoverTheirAnchor() {
+        // An L missing its bottom-left corner.
+        let shape = Footprint([.init(rows: 0, columns: 1), .init(rows: 1, columns: 0), .init(rows: 1, columns: 1)])
+        #expect(shape.cellCount == 3)
+        #expect(!shape.cells(at: GridCell(row: 0, column: 0)).contains(GridCell(row: 0, column: 0)))
+    }
+
+    @Test func codableRoundTrip() throws {
+        let data = try JSONEncoder().encode(Footprint.largeSquare)
+        #expect(try JSONDecoder().decode(Footprint.self, from: data) == .largeSquare)
+    }
+}
+
+struct RoomMapTests {
+    @Test func aNewMapIsOneRoom() {
+        #expect(RoomMap.single.roomCount == 1)
+        #expect(RoomMap.single.walls.isEmpty)
+        #expect(RoomMap(secondRoom: GridCell.all).roomCount == 1)
+    }
+
+    @Test func togglingMovesACellBetweenRooms() {
+        var map = RoomMap.single
+        let cell = GridCell(row: 3, column: 2)
+        map.toggle(cell)
+        #expect(map[cell] == 1)
+        #expect(map.roomCount == 2)
+        #expect(map.cells(in: 1) == [cell])
+        map.toggle(cell)
+        #expect(map == .single)
+    }
+
+    @Test func aStraightSplitHasFourWalls() {
+        let map = SheetFixture.topAndBottom
+        #expect(map.walls.count == 4)
+        #expect(map.walls.allSatisfy { $0.isHorizontal && $0.first.row == 1 && $0.second.row == 2 })
+        #expect(map.isConnected(0) && map.isConnected(1))
+    }
+
+    @Test func aWalledOffCornerHasTwoWalls() {
+        let map = RoomMap(secondRoom: [GridCell(row: 3, column: 3)])
+        #expect(map.walls.count == 2)
+        #expect(map.walls.filter(\.isHorizontal).count == 1)
+    }
+
+    @Test func oppositeCornersAreNotConnected() {
+        let map = RoomMap(secondRoom: [GridCell(row: 0, column: 0), GridCell(row: 3, column: 3)])
+        #expect(!map.isConnected(1))
+        #expect(map.isConnected(0))
+    }
+
+    @Test func aRoomCutInTwoByTheOtherIsNotConnected() {
+        let map = RoomMap(secondRoom: GridCell.all.filter { $0.column == 1 })
+        #expect(map.isConnected(1))
+        #expect(!map.isConnected(0))
+    }
+}

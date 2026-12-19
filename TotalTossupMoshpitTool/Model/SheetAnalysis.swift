@@ -1,0 +1,138 @@
+import Foundation
+
+/// Something about a layout that breaks the game's rules. None of these stop
+/// a layout being saved; they are shown as warnings while editing.
+enum LayoutIssue: Hashable, Sendable {
+    /// The placement refers to an entity that is not in the library.
+    case missingEntity(placement: UUID)
+    /// Part of the placement hangs over the edge of the grid.
+    case offGrid(placement: UUID)
+    /// More than one placement covers the cell.
+    case overlap(cell: GridCell)
+    /// Cells with nothing on them.
+    case emptyCells([GridCell])
+    /// Both cells the last flip chooses between hold the same team.
+    /// `first` is the left cell of the pair.
+    case pairSameTeam(first: GridCell, team: Team)
+    /// The two teams' total strengths differ.
+    case teamStrengthMismatch(human: Int, demon: Int)
+    /// The two rooms' total strengths differ.
+    case roomStrengthMismatch(firstRoom: Int, secondRoom: Int)
+    /// The bold line cuts through a large entity.
+    case splitAcrossRooms(placement: UUID)
+    /// A room has fewer cells than the rules allow.
+    case roomTooSmall(room: Int, cellCount: Int)
+    /// A room's cells are not joined into one region.
+    case roomDisconnected(room: Int)
+
+    var message: String {
+        switch self {
+        case .missingEntity:
+            "A placed entity is no longer in the library."
+        case .offGrid:
+            "An entity hangs over the edge of the grid."
+        case .overlap(let cell):
+            "More than one entity covers \(cell.flipLabel)."
+        case .emptyCells(let cells):
+            cells.count == 1
+                ? "\(cells[0].flipLabel) is empty."
+                : "\(cells.count) cells are empty."
+        case .pairSameTeam(let first, let team):
+            "\(first.flipLabel) and \(first.pairPartner.flipLabel) are both \(team.rawValue)s; the last flip needs one of each."
+        case .teamStrengthMismatch(let human, let demon):
+            "Humans total \(human) and demons total \(demon)."
+        case .roomStrengthMismatch(let firstRoom, let secondRoom):
+            "One room totals \(firstRoom) and the other \(secondRoom)."
+        case .splitAcrossRooms:
+            "A large entity is split between the two rooms."
+        case .roomTooSmall(_, let cellCount):
+            "A room has \(cellCount) cell\(cellCount == 1 ? "" : "s"); it needs at least \(RoomMap.minimumCellsPerRoom)."
+        case .roomDisconnected:
+            "A room is in separate pieces."
+        }
+    }
+}
+
+/// Everything derived from a layout: who is on each cell, the strength
+/// totals, and the rules it breaks.
+struct SheetAnalysis: Sendable {
+    /// The placement shown on each covered cell. Where placements overlap,
+    /// the later one in the layout wins, as it is drawn on top.
+    private(set) var occupants: [GridCell: Placement] = [:]
+    private(set) var issues: [LayoutIssue] = []
+
+    private var teams: [GridCell: Team] = [:]
+    private var strengths: [GridCell: Int] = [:]
+    private let rooms: RoomMap
+
+    /// - Parameter entities: the library, keyed by entity id.
+    init(_ layout: SheetLayout, entities: [UUID: EntityTraits]) {
+        rooms = layout.rooms
+        var claims: [GridCell: Int] = [:]
+
+        for placement in layout.placements {
+            guard let entity = entities[placement.entityID] else {
+                issues.append(.missingEntity(placement: placement.id))
+                continue
+            }
+            let covered = entity.footprint.cells(at: placement.anchor)
+            let onGrid = covered.filter(\.isOnGrid)
+            if onGrid.count < covered.count {
+                issues.append(.offGrid(placement: placement.id))
+            }
+            if Set(onGrid.map { layout.rooms[$0] }).count > 1 {
+                issues.append(.splitAcrossRooms(placement: placement.id))
+            }
+            for cell in onGrid {
+                claims[cell, default: 0] += 1
+                occupants[cell] = placement
+                teams[cell] = entity.team
+                // A large entity counts its strength once per cell: every
+                // cell is a separate result of the four flips.
+                strengths[cell] = entity.strength
+            }
+        }
+
+        for cell in GridCell.all where claims[cell, default: 0] > 1 {
+            issues.append(.overlap(cell: cell))
+        }
+        let empty = GridCell.all.filter { occupants[$0] == nil }
+        if !empty.isEmpty {
+            issues.append(.emptyCells(empty))
+        }
+        for cell in GridCell.all where cell.column.isMultiple(of: 2) {
+            if let team = teams[cell], team == teams[cell.pairPartner] {
+                issues.append(.pairSameTeam(first: cell, team: team))
+            }
+        }
+        if strength(of: .human) != strength(of: .demon) {
+            issues.append(.teamStrengthMismatch(human: strength(of: .human), demon: strength(of: .demon)))
+        }
+        if layout.rooms.roomCount == 2 {
+            if strength(inRoom: 0) != strength(inRoom: 1) {
+                issues.append(.roomStrengthMismatch(firstRoom: strength(inRoom: 0), secondRoom: strength(inRoom: 1)))
+            }
+            for room in RoomMap.rooms {
+                let count = layout.rooms.cells(in: room).count
+                if count < RoomMap.minimumCellsPerRoom {
+                    issues.append(.roomTooSmall(room: room, cellCount: count))
+                }
+                if !layout.rooms.isConnected(room) {
+                    issues.append(.roomDisconnected(room: room))
+                }
+            }
+        }
+    }
+
+    var isValid: Bool { issues.isEmpty }
+
+    func team(at cell: GridCell) -> Team? { teams[cell] }
+
+    /// Total strength, optionally narrowed to one team, one room, or both.
+    func strength(of team: Team? = nil, inRoom room: Int? = nil) -> Int {
+        GridCell.all
+            .filter { team == nil || teams[$0] == team }
+            .filter { room == nil || rooms[$0] == room }
+            .reduce(0) { $0 + strengths[$1, default: 0] }
+    }
+}
