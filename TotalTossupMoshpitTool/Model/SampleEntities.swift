@@ -1,0 +1,92 @@
+#if DEBUG
+import SwiftData
+import UIKit
+
+/// Stand-in entities for development and screenshots, with art drawn in
+/// code. Launch with `-seedSampleEntities YES` to replace the library with them.
+@MainActor
+enum SampleEntities {
+    static func seedIfAsked(_ context: ModelContext) {
+        guard UserDefaults.standard.bool(forKey: "seedSampleEntities") else { return }
+        try? context.delete(model: Entity.self)
+        for entity in make() { context.insert(entity) }
+        try? context.save()
+    }
+
+    static func make() -> [Entity] {
+        let specs: [(String, Team, Int, Footprint)] = [
+            ("Bystander", .human, 1, .single),
+            ("Hammerer", .human, 3, .single),
+            ("Bomber", .human, 5, .single),
+            ("King", .human, 7, .largeSquare),
+            ("Imp", .demon, 2, .single),
+            ("Fiend", .demon, 4, .single),
+            ("Behemoth", .demon, 6, .largeSquare),
+        ]
+        return specs.enumerated().map { index, spec in
+            let entity = Entity(name: spec.0, team: spec.1, strength: spec.2, footprint: spec.3)
+            entity.rightArt = art(team: spec.1, strength: spec.2, facing: .right)
+            // Leave some without left-facing art to show the mirrored fallback.
+            if index.isMultiple(of: 2) {
+                entity.leftArt = art(team: spec.1, strength: spec.2, facing: .left)
+            }
+            if spec.2 >= 3 {
+                entity.damageSVG = Data(damageSVG.utf8)
+            }
+            return entity
+        }
+    }
+
+    /// A stick figure with its strength on its chest, one arm raised on the
+    /// side it faces.
+    static func art(team: Team, strength: Int, facing: Facing) -> Data {
+        let size = CGSize(width: 600, height: 600)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { _ in
+            let direction: CGFloat = facing == .right ? 1 : -1
+            let fill: UIColor = team == .human ? .white : UIColor(white: 0.55, alpha: 1)
+
+            let limbs = UIBezierPath()
+            limbs.lineCapStyle = .round
+            limbs.lineJoinStyle = .round
+            limbs.move(to: CGPoint(x: 300, y: 380)); limbs.addLine(to: CGPoint(x: 190, y: 560))
+            limbs.move(to: CGPoint(x: 300, y: 380)); limbs.addLine(to: CGPoint(x: 410, y: 560))
+            limbs.move(to: CGPoint(x: 300, y: 230)); limbs.addLine(to: CGPoint(x: 300 + direction * 190, y: 90))
+            limbs.move(to: CGPoint(x: 300, y: 230)); limbs.addLine(to: CGPoint(x: 300 - direction * 150, y: 330))
+            if team == .demon {
+                limbs.move(to: CGPoint(x: 265, y: 80)); limbs.addLine(to: CGPoint(x: 240, y: 20))
+                limbs.move(to: CGPoint(x: 335, y: 80)); limbs.addLine(to: CGPoint(x: 360, y: 20))
+            }
+            for (width, color) in [(CGFloat(76), UIColor.black), (52, fill)] {
+                limbs.lineWidth = width
+                color.setStroke()
+                limbs.stroke()
+            }
+
+            let torso = UIBezierPath(roundedRect: CGRect(x: 215, y: 170, width: 170, height: 240), cornerRadius: 60)
+            let head = UIBezierPath(ovalIn: CGRect(x: 240, y: 50, width: 120, height: 120))
+            for shape in [torso, head] {
+                fill.setFill(); shape.fill()
+                UIColor.black.setStroke(); shape.lineWidth = 12; shape.stroke()
+            }
+
+            let number = NSAttributedString(string: "\(strength)", attributes: [
+                .font: UIFont.systemFont(ofSize: 150, weight: .black),
+                .foregroundColor: UIColor.black,
+            ])
+            let bounds = number.size()
+            number.draw(at: CGPoint(x: 300 - bounds.width / 2, y: 290 - bounds.height / 2))
+        }
+    }
+
+    static let damageSVG = """
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" fill="none" stroke="#d1242f" stroke-width="16" stroke-linecap="round">
+      <path d="M150 140 L230 220 M230 140 L150 220"/>
+      <path d="M380 420 L460 500 M460 420 L380 500"/>
+      <path d="M400 150 L470 250 M430 140 L500 240"/>
+    </svg>
+    """
+}
+#endif

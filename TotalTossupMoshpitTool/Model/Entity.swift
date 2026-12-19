@@ -1,0 +1,94 @@
+import Foundation
+import SwiftData
+
+/// A human or demon in the library. Every attribute has a default and the
+/// large blobs are stored outside the database, so the model can sync
+/// through CloudKit later without a migration.
+@Model
+final class Entity {
+    /// Identifies the entity in placements and exports. Unlike the
+    /// persistent model id, it is the same on every device.
+    var uuid: UUID = UUID()
+    var name: String = ""
+    var team: Team = Team.human
+    var strength: Int = 1
+    /// The footprint as JSON; use `footprint`.
+    var footprintData: Data = Data()
+    /// The art has the strength number drawn on it, so each facing is its
+    /// own drawing rather than a mirror image.
+    @Attribute(.externalStorage) var leftArt: Data?
+    @Attribute(.externalStorage) var rightArt: Data?
+    /// An SVG drawn over the art to mark damage.
+    @Attribute(.externalStorage) var damageSVG: Data?
+    var createdAt: Date = Date.now
+    /// Changes whenever the art does, so cached images can be told apart.
+    var artChangedAt: Date = Date.now
+
+    static let strengthRange = 1...9
+
+    init(name: String = "", team: Team, strength: Int = 1, footprint: Footprint = .single) {
+        self.name = name
+        self.team = team
+        self.strength = strength
+        self.footprint = footprint
+    }
+
+    var footprint: Footprint {
+        get { (try? JSONDecoder().decode(Footprint.self, from: footprintData)) ?? .single }
+        set { footprintData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    }
+
+    /// The name, or a description such as "Demon 4" when it has none.
+    var displayName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "\(team.title) \(strength)" : trimmed
+    }
+
+    var traits: EntityTraits {
+        EntityTraits(id: uuid, team: team, strength: strength, footprint: footprint)
+    }
+
+    // MARK: Art
+
+    struct Art: Equatable {
+        var data: Data
+        /// True when this is the other facing's drawing and should be flipped.
+        var isMirrored: Bool
+    }
+
+    /// The drawing for a facing. If only the other facing has one, that is
+    /// returned to be shown mirrored.
+    func art(facing: Facing) -> Art? {
+        let own = facing == .left ? leftArt : rightArt
+        let other = facing == .left ? rightArt : leftArt
+        if let own { return Art(data: own, isMirrored: false) }
+        if let other { return Art(data: other, isMirrored: true) }
+        return nil
+    }
+
+    func setArt(_ data: Data?, facing: Facing) {
+        switch facing {
+        case .left: leftArt = data
+        case .right: rightArt = data
+        }
+        artChangedAt = .now
+    }
+}
+
+extension Team {
+    var title: String {
+        switch self {
+        case .human: "Human"
+        case .demon: "Demon"
+        }
+    }
+
+    var pluralTitle: String { title + "s" }
+}
+
+extension Footprint {
+    /// "1×1", "2×2", or the cell count for shapes that are not rectangles.
+    var summary: String {
+        cellCount == rows * columns ? "\(columns)×\(rows)" : "\(cellCount) cells"
+    }
+}
