@@ -7,6 +7,11 @@ struct RoomMap: Hashable, Codable, Sendable {
     static let rooms = [0, 1]
     static let minimumCellsPerRoom = 2
 
+    /// Room 0 is shown as A and room 1 as B.
+    static func name(of room: Int) -> String {
+        room == 0 ? "A" : "B"
+    }
+
     /// Bit `GridCell.index` is set for cells in room 1. Small enough to
     /// store as a single number.
     var mask: UInt16

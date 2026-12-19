@@ -1,8 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// Lay out a sheet: pick an entity from the tray and tap cells to place it,
-/// drag placed entities to move them, tap one to flip or remove it.
+/// Lay out a sheet. In Entities mode, pick an entity from the tray and tap
+/// cells to place it, drag placed entities to move them, and tap one to flip
+/// or remove it. In Rooms mode, tap or drag across cells to move them
+/// between the two rooms.
 struct SheetEditorView: View {
     @Bindable var sheet: Sheet
     @Query(sort: [SortDescriptor(\Entity.strength), SortDescriptor(\Entity.createdAt)])
@@ -10,11 +12,18 @@ struct SheetEditorView: View {
 
     @State private var layout = SheetLayout()
     @State private var history: [SheetLayout] = []
+    @State private var mode: Mode = .entities
     /// The entity that tapping a cell will place.
     @State private var armed: UUID?
     /// The placement the action bar applies to.
     @State private var selection: UUID?
     @State private var drag: DragState?
+    @State private var paint: PaintState?
+
+    enum Mode: String, CaseIterable {
+        case entities = "Entities"
+        case rooms = "Rooms"
+    }
 
     private struct DragState {
         var id: UUID
@@ -25,6 +34,12 @@ struct SheetEditorView: View {
         var landing: [GridCell]
     }
 
+    private struct PaintState {
+        /// The room every cell the finger crosses is moved to.
+        var room: Int
+        var preview: SheetLayout
+    }
+
     private var entities: [UUID: Entity] {
         Dictionary(library.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -33,16 +48,44 @@ struct SheetEditorView: View {
         entities.mapValues(\.traits)
     }
 
+    /// The layout as shown, including a move or room stroke in progress.
+    private var shown: SheetLayout {
+        drag?.preview ?? paint?.preview ?? layout
+    }
+
     var body: some View {
+        let analysis = SheetAnalysis(shown, entities: traits)
         GeometryReader { proxy in
             let isWide = proxy.size.width > proxy.size.height
-            let layoutKind = isWide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 12))
-            layoutKind {
+            let arrangement = isWide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 10))
+            // Beside the panel, the grid is as tall as the screen allows and
+            // the panel takes the rest of the width.
+            let gridSide = max(min(proxy.size.height - 24, proxy.size.width - 24 - 16 - 280), 120)
+            arrangement {
                 VStack(spacing: 8) {
-                    grid
-                    actionBar
+                    if !isWide { StrengthTotalsView(analysis: analysis, roomCount: shown.rooms.roomCount) }
+                    grid(analysis)
+                    if !isWide { actionBar }
                 }
-                tray(isVertical: isWide)
+                .frame(width: isWide ? gridSide : nil)
+                // The grid takes the space it wants before the warnings list does.
+                .layoutPriority(1)
+                VStack(spacing: 10) {
+                    if isWide {
+                        StrengthTotalsView(analysis: analysis, roomCount: shown.rooms.roomCount)
+                        actionBar
+                    }
+                    Picker("Editing", selection: $mode) {
+                        ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    switch mode {
+                    case .entities: tray
+                    case .rooms: roomPanel
+                    }
+                    WarningsView(issues: analysis.issues)
+                }
+                .frame(maxWidth: isWide ? 520 : nil)
             }
             .padding(12)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -64,30 +107,47 @@ struct SheetEditorView: View {
         .onChange(of: layout) {
             if sheet.layout != layout { sheet.layout = layout }
         }
+        .onChange(of: mode) {
+            armed = nil
+            selection = nil
+        }
     }
 
     // MARK: Grid
 
-    private var grid: some View {
+    private func grid(_ analysis: SheetAnalysis) -> some View {
         SheetCanvas(
-            layout: drag?.preview ?? layout,
+            layout: shown,
             entities: entities,
             selection: drag?.id ?? selection,
-            highlight: drag?.landing ?? []
+            highlight: drag?.landing ?? [],
+            flagged: analysis.flaggedCells,
+            tintsRooms: mode == .rooms
         )
         .overlay {
             GeometryReader { proxy in
                 let side = min(proxy.size.width, proxy.size.height)
-                Color.clear
-                    .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 8)
-                            .onChanged { dragChanged($0, side: side) }
-                            .onEnded { _ in dragEnded() }
-                    )
-                    .simultaneousGesture(
-                        SpatialTapGesture().onEnded { tapped(SheetCanvas.gridCell(at: $0.location, side: side)) }
-                    )
+                switch mode {
+                case .entities:
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 8)
+                                .onChanged { dragChanged($0, side: side) }
+                                .onEnded { _ in dragEnded() }
+                        )
+                        .simultaneousGesture(
+                            SpatialTapGesture().onEnded { tapped(SheetCanvas.gridCell(at: $0.location, side: side)) }
+                        )
+                case .rooms:
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { paintChanged(SheetCanvas.gridCell(at: $0.location, side: side)) }
+                                .onEnded { _ in paintEnded() }
+                        )
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -141,6 +201,20 @@ struct SheetEditorView: View {
         selection = state.id
     }
 
+    /// A stroke moves every cell it crosses into the room the first cell
+    /// was not in, so one drag draws a whole region.
+    private func paintChanged(_ cell: GridCell) {
+        var state = paint ?? PaintState(room: 1 - layout.rooms[cell], preview: layout)
+        state.preview.rooms[cell] = state.room
+        paint = state
+    }
+
+    private func paintEnded() {
+        guard let state = paint else { return }
+        paint = nil
+        edit { $0 = state.preview }
+    }
+
     // MARK: Action bar
 
     private var actionBar: some View {
@@ -149,7 +223,11 @@ struct SheetEditorView: View {
             Button("Undo", systemImage: "arrow.uturn.backward") { undo() }
                 .labelStyle(.iconOnly)
                 .disabled(history.isEmpty)
-            if let armed, let entity = entities[armed] {
+            if mode == .rooms {
+                Text("Tap or drag across cells to move them to the other room.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+            } else if let armed, let entity = entities[armed] {
                 Text("Tap a cell to place \(entity.displayName).")
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -182,10 +260,9 @@ struct SheetEditorView: View {
 
     // MARK: Tray
 
-    private func tray(isVertical: Bool) -> some View {
-        ScrollView(isVertical ? .vertical : .horizontal) {
-            let stack = isVertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-            stack {
+    private var tray: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
                 ForEach(Team.allCases, id: \.self) { team in
                     ForEach(library.filter { $0.team == team }) { entity in
                         trayItem(entity)
@@ -195,7 +272,7 @@ struct SheetEditorView: View {
             .padding(6)
         }
         .scrollIndicators(.hidden)
-        .frame(width: isVertical ? 96 : nil, height: isVertical ? nil : 104)
+        .frame(height: 104)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
     }
 
@@ -225,11 +302,39 @@ struct SheetEditorView: View {
         .accessibilityAddTraits(isArmed ? .isSelected : [])
     }
 
+    // MARK: Rooms
+
+    private var roomPanel: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(layout.rooms.roomCount == 1 ? "One room" : "Two rooms")
+                    .font(.headline)
+                if layout.rooms.roomCount == 2 {
+                    Text("A has \(layout.rooms.cells(in: 0).count) cells · B, tinted, has \(layout.rooms.cells(in: 1).count)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            Button("Swap") { edit { $0.rooms.mask = ~$0.rooms.mask } }
+                .disabled(layout.rooms.roomCount == 1)
+            Button("One Room") { edit { $0.rooms = .single } }
+                .disabled(layout.rooms.roomCount == 1)
+        }
+        .buttonStyle(.bordered)
+        .font(.subheadline)
+        .padding(12)
+        .frame(height: 104)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
     // MARK: Editing
 
     private func edit(_ change: (inout SheetLayout) -> Void) {
         var changed = layout
         change(&changed)
+        // A sheet painted entirely into room B is one room again.
+        if changed.rooms.roomCount == 1 { changed.rooms = .single }
         guard changed != layout else { return }
         history.append(layout)
         layout = changed
@@ -241,5 +346,73 @@ struct SheetEditorView: View {
         if let selection, !previous.placements.contains(where: { $0.id == selection }) {
             self.selection = nil
         }
+    }
+}
+
+/// The running totals the rules compare: the two teams, and the two rooms
+/// when the sheet has them.
+struct StrengthTotalsView: View {
+    let analysis: SheetAnalysis
+    let roomCount: Int
+
+    var body: some View {
+        HStack(spacing: 8) {
+            comparison(
+                ("Humans", analysis.strength(of: .human)),
+                ("Demons", analysis.strength(of: .demon))
+            )
+            if roomCount == 2 {
+                comparison(
+                    ("Room A", analysis.strength(inRoom: 0)),
+                    ("Room B", analysis.strength(inRoom: 1))
+                )
+            }
+        }
+        .font(.subheadline)
+    }
+
+    private func comparison(_ first: (String, Int), _ second: (String, Int)) -> some View {
+        let isEven = first.1 == second.1
+        return HStack(spacing: 6) {
+            Text("\(first.0) \(first.1)")
+            Image(systemName: isEven ? "equal" : "notequal")
+                .foregroundStyle(isEven ? Color.secondary : Color.orange)
+                .fontWeight(.bold)
+            Text("\(second.0) \(second.1)")
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(Color(.secondarySystemBackground), in: Capsule())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(first.0) \(first.1), \(second.0) \(second.1), \(isEven ? "even" : "uneven")")
+    }
+}
+
+/// The rules a layout breaks, or a note that it breaks none.
+struct WarningsView: View {
+    let issues: [LayoutIssue]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if issues.isEmpty {
+                    Label("This sheet follows every rule.", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                } else {
+                    ForEach(issues, id: \.self) { issue in
+                        Label(issue.message, systemImage: "exclamationmark.triangle.fill")
+                            .symbolRenderingMode(.multicolor)
+                    }
+                }
+            }
+            .font(.footnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 }
