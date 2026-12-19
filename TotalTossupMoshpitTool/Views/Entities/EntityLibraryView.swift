@@ -66,6 +66,9 @@ struct EntityLibraryView: View {
             }
             .exportSharing(files: $exported, error: $exportError)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    SyncStatusButton()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Export Library", systemImage: "square.and.arrow.up") {
                         do {

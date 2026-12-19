@@ -66,7 +66,7 @@ struct EntityDetailView: View {
                         .foregroundStyle(entity.damageSVG == nil ? .secondary : .primary)
                     Spacer()
                     if entity.damageSVG != nil {
-                        Button("Remove", role: .destructive) { entity.damageSVG = nil }
+                        Button("Remove", role: .destructive) { entity.setDamageSVG(nil) }
                             .buttonStyle(.borderless)
                     }
                     Button(entity.damageSVG == nil ? "Import…" : "Replace…") { startImport(.damage) }
@@ -155,7 +155,7 @@ struct EntityDetailView: View {
                 entity.setArt(try EntityImport.art(from: data), facing: side)
                 facing = side
             case .damage:
-                entity.damageSVG = try EntityImport.damageSVG(from: data)
+                entity.setDamageSVG(try EntityImport.damageSVG(from: data))
                 showsDamage = true
             }
         } catch let error as CocoaError where error.code == .userCancelled {

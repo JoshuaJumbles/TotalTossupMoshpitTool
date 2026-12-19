@@ -21,7 +21,8 @@ final class Entity {
     /// An SVG drawn over the art to mark damage.
     @Attribute(.externalStorage) var damageSVG: Data?
     var createdAt: Date = Date.now
-    /// Changes whenever the art does, so cached images can be told apart.
+    /// Changes whenever the art or damage markings do, so cached images can
+    /// be told apart and synced changes noticed without reading the files.
     var artChangedAt: Date = Date.now
 
     static let strengthRange = 1...9
@@ -64,6 +65,11 @@ final class Entity {
         if let own { return Art(data: own, isMirrored: false) }
         if let other { return Art(data: other, isMirrored: true) }
         return nil
+    }
+
+    func setDamageSVG(_ data: Data?) {
+        damageSVG = data
+        artChangedAt = .now
     }
 
     func setArt(_ data: Data?, facing: Facing) {

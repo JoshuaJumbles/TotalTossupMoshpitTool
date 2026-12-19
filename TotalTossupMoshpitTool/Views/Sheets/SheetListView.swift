@@ -71,6 +71,9 @@ struct SheetListView: View {
                 SheetEditorView(sheet: sheet)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    SyncStatusButton()
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Sort", systemImage: "arrow.up.arrow.down") {
                         Picker("Sort", selection: $sort) {
