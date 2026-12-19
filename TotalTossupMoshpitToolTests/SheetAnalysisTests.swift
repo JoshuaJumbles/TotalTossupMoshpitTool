@@ -211,3 +211,74 @@ struct RoomRuleTests {
         #expect(try JSONDecoder().decode(SheetLayout.self, from: data) == sheet.layout)
     }
 }
+
+struct FlaggedCellTests {
+    @Test func aValidSheetFlagsNothing() {
+        let sheet = SheetFixture(
+            "D2 H3 D2 H1",
+            "H3 D2 D2 H1",
+            "H1 D2 D2 H3",
+            "H1 D2 H3 D2"
+        )
+        #expect(sheet.analysis.flaggedCells.isEmpty)
+    }
+
+    @Test func bothCellsOfASameTeamPairAreFlagged() {
+        let sheet = SheetFixture(
+            "D2 H2 D2 H2",
+            "D2 H2 D2 H2",
+            "D2 H2 D2 H2",
+            "H2 H2 D2 H2"
+        )
+        #expect(sheet.analysis.flaggedCells == [GridCell(row: 0, column: 0), GridCell(row: 0, column: 1)])
+    }
+
+    @Test func anEntityAcrossTheRoomsIsFlaggedWhole() {
+        let sheet = SheetFixture(
+            "D2 H5  H5  D4",
+            "H5 D6+ D6+ H5",
+            "H5 D6+ D6+ H1",
+            "D2 H3  H5  D2",
+            rooms: SheetFixture.topAndBottom
+        )
+        #expect(sheet.analysis.flaggedCells == [
+            GridCell(row: 1, column: 1), GridCell(row: 1, column: 2),
+            GridCell(row: 2, column: 1), GridCell(row: 2, column: 2),
+        ])
+    }
+
+    @Test func emptyCellsAndUnevenTotalsFlagNothing() {
+        let sheet = SheetFixture(
+            ".. .. .. ..",
+            ".. .. .. ..",
+            ".. .. .. ..",
+            "H5 D2 .. ..",
+            rooms: SheetFixture.topAndBottom
+        )
+        #expect(!sheet.analysis.issues.isEmpty)
+        #expect(sheet.analysis.flaggedCells.isEmpty)
+    }
+
+    @Test func roomMessagesNameTheRoom() {
+        #expect(LayoutIssue.roomTooSmall(room: 1, cellCount: 1).message == "Room B has 1 cell; it needs at least 2.")
+        #expect(LayoutIssue.roomDisconnected(room: 0).message == "Room A is in separate pieces.")
+        #expect(LayoutIssue.roomStrengthMismatch(firstRoom: 16, secondRoom: 22).message == "Room A totals 16 and room B totals 22.")
+    }
+}
+
+@MainActor
+struct WallDrawingTests {
+    @Test func aWallUnderTheTopRowRunsAlongItsLowerEdge() {
+        let wall = RoomMap.Wall(first: GridCell(row: 2, column: 1), second: GridCell(row: 3, column: 1))
+        let ends = SheetCanvas.segment(for: wall, cell: 100)
+        #expect(ends.start == CGPoint(x: 100, y: 100))
+        #expect(ends.end == CGPoint(x: 200, y: 100))
+    }
+
+    @Test func aWallBetweenColumnsRunsDownTheSharedEdge() {
+        let wall = RoomMap.Wall(first: GridCell(row: 0, column: 1), second: GridCell(row: 0, column: 2))
+        let ends = SheetCanvas.segment(for: wall, cell: 100)
+        #expect(ends.start == CGPoint(x: 200, y: 300))
+        #expect(ends.end == CGPoint(x: 200, y: 400))
+    }
+}

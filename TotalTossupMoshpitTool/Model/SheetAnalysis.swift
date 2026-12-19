@@ -42,13 +42,13 @@ enum LayoutIssue: Hashable, Sendable {
         case .teamStrengthMismatch(let human, let demon):
             "Humans total \(human) and demons total \(demon)."
         case .roomStrengthMismatch(let firstRoom, let secondRoom):
-            "One room totals \(firstRoom) and the other \(secondRoom)."
+            "Room A totals \(firstRoom) and room B totals \(secondRoom)."
         case .splitAcrossRooms:
             "A large entity is split between the two rooms."
-        case .roomTooSmall(_, let cellCount):
-            "A room has \(cellCount) cell\(cellCount == 1 ? "" : "s"); it needs at least \(RoomMap.minimumCellsPerRoom)."
-        case .roomDisconnected:
-            "A room is in separate pieces."
+        case .roomTooSmall(let room, let cellCount):
+            "Room \(RoomMap.name(of: room)) has \(cellCount) cell\(cellCount == 1 ? "" : "s"); it needs at least \(RoomMap.minimumCellsPerRoom)."
+        case .roomDisconnected(let room):
+            "Room \(RoomMap.name(of: room)) is in separate pieces."
         }
     }
 }
@@ -60,6 +60,9 @@ struct SheetAnalysis: Sendable {
     /// the later one in the layout wins, as it is drawn on top.
     private(set) var occupants: [GridCell: Placement] = [:]
     private(set) var issues: [LayoutIssue] = []
+    /// Cells to point out on the sheet: those in a same-team pair, under an
+    /// overlap, or covered by an entity that overhangs or straddles the rooms.
+    private(set) var flaggedCells: Set<GridCell> = []
 
     private var teams: [GridCell: Team] = [:]
     private var strengths: [GridCell: Int] = [:]
@@ -79,9 +82,11 @@ struct SheetAnalysis: Sendable {
             let onGrid = covered.filter(\.isOnGrid)
             if onGrid.count < covered.count {
                 issues.append(.offGrid(placement: placement.id))
+                flaggedCells.formUnion(onGrid)
             }
             if Set(onGrid.map { layout.rooms[$0] }).count > 1 {
                 issues.append(.splitAcrossRooms(placement: placement.id))
+                flaggedCells.formUnion(onGrid)
             }
             for cell in onGrid {
                 claims[cell, default: 0] += 1
@@ -95,6 +100,7 @@ struct SheetAnalysis: Sendable {
 
         for cell in GridCell.all where claims[cell, default: 0] > 1 {
             issues.append(.overlap(cell: cell))
+            flaggedCells.insert(cell)
         }
         let empty = GridCell.all.filter { occupants[$0] == nil }
         if !empty.isEmpty {
@@ -103,6 +109,7 @@ struct SheetAnalysis: Sendable {
         for cell in GridCell.all where cell.column.isMultiple(of: 2) {
             if let team = teams[cell], team == teams[cell.pairPartner] {
                 issues.append(.pairSameTeam(first: cell, team: team))
+                flaggedCells.formUnion([cell, cell.pairPartner])
             }
         }
         if strength(of: .human) != strength(of: .demon) {

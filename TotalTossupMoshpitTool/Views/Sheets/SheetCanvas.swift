@@ -10,6 +10,10 @@ struct SheetCanvas: View {
     var selection: UUID?
     /// Cells to tint, such as where a dragged entity will land.
     var highlight: [GridCell] = []
+    /// Cells that break a rule, marked with a warning border.
+    var flagged: Set<GridCell> = []
+    /// Tints room B so the two rooms can be told apart while painting them.
+    var tintsRooms = false
     /// The longest side to decode each entity's art at, in pixels.
     var artPixels = 400
 
@@ -22,6 +26,9 @@ struct SheetCanvas: View {
                     Rectangle()
                         .fill(Self.isShaded(gridCell) ? Color(.systemGray5) : Color(.systemBackground))
                         .overlay {
+                            if tintsRooms, layout.rooms[gridCell] == 1 {
+                                Color.accentColor.opacity(0.25)
+                            }
                             if highlight.contains(gridCell) {
                                 Color.accentColor.opacity(0.3)
                             }
@@ -67,6 +74,22 @@ struct SheetCanvas: View {
                         .frame(width: cell, height: cell, alignment: .top)
                         .offset(Self.origin(of: [gridCell], cell: cell))
                 }
+                ForEach(flagged.sorted(), id: \.self) { gridCell in
+                    Rectangle()
+                        .strokeBorder(Color.orange, lineWidth: max(cell * 0.035, 2))
+                        .frame(width: cell, height: cell)
+                        .offset(Self.origin(of: [gridCell], cell: cell))
+                }
+                Path { path in
+                    for wall in layout.rooms.walls {
+                        let ends = Self.segment(for: wall, cell: cell)
+                        path.move(to: ends.start)
+                        path.addLine(to: ends.end)
+                    }
+                }
+                .stroke(Color.primary, style: StrokeStyle(lineWidth: max(cell * 0.06, 4), lineCap: .square))
+                .frame(width: side, height: side)
+                .clipped()
                 Rectangle()
                     .strokeBorder(Color.primary, lineWidth: max(cell * 0.02, 1.5))
                     .frame(width: side, height: side)
@@ -93,6 +116,14 @@ struct SheetCanvas: View {
             width: CGFloat(right - left + 1) * cell,
             height: CGFloat(top - bottom + 1) * cell
         )
+    }
+
+    /// The two ends of the bold line along one wall.
+    static func segment(for wall: RoomMap.Wall, cell: CGFloat) -> (start: CGPoint, end: CGPoint) {
+        let first = frame(of: [wall.first], cell: cell)
+        return wall.isHorizontal
+            ? (CGPoint(x: first.minX, y: first.minY), CGPoint(x: first.maxX, y: first.minY))
+            : (CGPoint(x: first.maxX, y: first.minY), CGPoint(x: first.maxX, y: first.maxY))
     }
 
     static func origin(of cells: [GridCell], cell: CGFloat) -> CGSize {
