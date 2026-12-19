@@ -29,4 +29,36 @@ final class Sheet {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
         return trimmed.isEmpty ? "Untitled Sheet" : trimmed
     }
+
+    /// A new sheet with the same layout, named as a copy of this one.
+    func copy() -> Sheet {
+        Sheet(name: displayName + " copy", layout: layout)
+    }
+}
+
+/// How the sheet browser orders sheets.
+enum SheetSort: String, CaseIterable, Identifiable {
+    case recent, name, oldest
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .recent: "Recently Changed"
+        case .name: "Name"
+        case .oldest: "Oldest First"
+        }
+    }
+
+    func sorted(_ sheets: [Sheet]) -> [Sheet] {
+        switch self {
+        case .recent:
+            sheets.sorted { $0.modifiedAt > $1.modifiedAt }
+        case .oldest:
+            sheets.sorted { $0.createdAt < $1.createdAt }
+        case .name:
+            // Numbers inside names sort by value, so "Sheet 2" comes before "Sheet 10".
+            sheets.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+        }
+    }
 }
