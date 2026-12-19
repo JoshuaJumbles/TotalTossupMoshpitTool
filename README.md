@@ -38,6 +38,18 @@ and its damage SVG. Entity ids are the same in both exports.
 A shape is a list of offsets from its anchor: `rows` counts up and `columns`
 counts right.
 
+## iCloud sync
+
+Entities and sheets sync through the private iCloud database of whoever is
+signed in on the device (container
+`iCloud.com.joshuajumbles.TotalTossupMoshpitTool`). If iCloud cannot be set
+up, the app keeps working from the store on the device. The cloud icon on
+each tab shows the state; tap it for details and a report to share.
+
+Debug launch arguments: `-seedSampleEntities YES` replaces the library with
+sample data and keeps it off iCloud; `-debugSimulateImport YES` renames a
+sheet from another context after five seconds to exercise the screen refresh.
+
 ## Roadmap
 
 1. Project bootstrap
