@@ -27,14 +27,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $selection) {
             Tab(AppTab.sheets.title, systemImage: AppTab.sheets.systemImage, value: AppTab.sheets) {
-                NavigationStack {
-                    ContentUnavailableView(
-                        "No Sheets Yet",
-                        systemImage: AppTab.sheets.systemImage,
-                        description: Text("Sheets are 4×4 layouts of humans and demons. The editor arrives in a later change.")
-                    )
-                    .navigationTitle(AppTab.sheets.title)
-                }
+                SheetListView()
             }
             Tab(AppTab.entities.title, systemImage: AppTab.entities.systemImage, value: AppTab.entities) {
                 EntityLibraryView()

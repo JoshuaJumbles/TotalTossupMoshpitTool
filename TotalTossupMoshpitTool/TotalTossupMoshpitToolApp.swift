@@ -5,7 +5,7 @@ import SwiftUI
 struct TotalTossupMoshpitToolApp: App {
     private let container: ModelContainer = {
         do {
-            let container = try ModelContainer(for: Entity.self)
+            let container = try ModelContainer(for: Entity.self, Sheet.self)
             #if DEBUG
             SampleEntities.seedIfAsked(container.mainContext)
             #endif

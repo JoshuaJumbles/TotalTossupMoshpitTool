@@ -1,0 +1,75 @@
+import Foundation
+
+/// The edits the sheet editor makes. Each keeps the layout free of overlaps
+/// and overhangs, so those only arise from data made elsewhere.
+extension SheetLayout {
+    /// The cells a placement covers. A placement whose entity is missing
+    /// from `entities` is treated as covering its anchor only.
+    func cells(of placement: Placement, entities: [UUID: EntityTraits]) -> [GridCell] {
+        (entities[placement.entityID]?.footprint ?? .single).cells(at: placement.anchor)
+    }
+
+    /// The placement drawn on a cell: the last one covering it.
+    func placement(at cell: GridCell, entities: [UUID: EntityTraits]) -> Placement? {
+        placements.last { cells(of: $0, entities: entities).contains(cell) }
+    }
+
+    /// Puts an entity down on or near a cell, nudged inward if its shape
+    /// would hang over the edge, and removes whatever it lands on.
+    @discardableResult
+    mutating func place(_ entity: EntityTraits, near cell: GridCell, entities: [UUID: EntityTraits]) -> Placement? {
+        guard let anchor = entity.footprint.clampedAnchor(near: cell) else { return nil }
+        let covered = Set(entity.footprint.cells(at: anchor))
+        placements = placements.filter { covered.isDisjoint(with: cells(of: $0, entities: entities)) }
+        let placement = Placement(
+            entityID: entity.id,
+            anchor: anchor,
+            facing: Self.defaultFacing(for: entity.footprint, at: anchor)
+        )
+        placements.append(placement)
+        return placement
+    }
+
+    /// Moves a placement so its anchor is on or near a cell. If it lands
+    /// exactly on one placement of the same shape the two swap places;
+    /// otherwise whatever it lands on is removed.
+    mutating func move(_ id: UUID, near cell: GridCell, entities: [UUID: EntityTraits]) {
+        guard let index = placements.firstIndex(where: { $0.id == id }) else { return }
+        let footprint = entities[placements[index].entityID]?.footprint ?? .single
+        guard let anchor = footprint.clampedAnchor(near: cell) else { return }
+        let origin = placements[index].anchor
+        guard anchor != origin else { return }
+
+        let covered = Set(footprint.cells(at: anchor))
+        let displaced = placements.filter {
+            $0.id != id && !covered.isDisjoint(with: cells(of: $0, entities: entities))
+        }
+        if displaced.count == 1, let other = displaced.first, other.anchor == anchor,
+           (entities[other.entityID]?.footprint ?? .single) == footprint,
+           let otherIndex = placements.firstIndex(where: { $0.id == other.id }) {
+            placements[otherIndex].anchor = origin
+        } else {
+            let removed = Set(displaced.map(\.id))
+            placements.removeAll { removed.contains($0.id) }
+        }
+        if let index = placements.firstIndex(where: { $0.id == id }) {
+            placements[index].anchor = anchor
+        }
+    }
+
+    mutating func remove(_ id: UUID) {
+        placements.removeAll { $0.id == id }
+    }
+
+    mutating func flip(_ id: UUID) {
+        guard let index = placements.firstIndex(where: { $0.id == id }) else { return }
+        placements[index].facing = placements[index].facing.flipped
+    }
+
+    /// Single-cell entities start out facing their pair partner, squaring
+    /// up for the last flip. Larger ones start facing right.
+    static func defaultFacing(for footprint: Footprint, at anchor: GridCell) -> Facing {
+        guard footprint == .single else { return .right }
+        return anchor.column.isMultiple(of: 2) ? .right : .left
+    }
+}
