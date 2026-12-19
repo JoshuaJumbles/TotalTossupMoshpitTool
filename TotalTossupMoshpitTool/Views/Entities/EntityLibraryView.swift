@@ -8,6 +8,8 @@ struct EntityLibraryView: View {
     @Environment(\.modelContext) private var context
     @State private var path: [Entity] = []
     @State private var deleting: Entity?
+    @State private var exported: ExportedFiles?
+    @State private var exportError: String?
 
     private let columns = [GridItem(.adaptive(minimum: 104, maximum: 160), spacing: 12)]
 
@@ -62,8 +64,19 @@ struct EntityLibraryView: View {
             .navigationDestination(for: Entity.self) { entity in
                 EntityDetailView(entity: entity)
             }
+            .exportSharing(files: $exported, error: $exportError)
             .toolbar {
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Export Library", systemImage: "square.and.arrow.up") {
+                        do {
+                            exported = ExportedFiles(urls: [try Exporter.libraryArchive(entities)])
+                        } catch {
+                            exportError = error.localizedDescription
+                        }
+                    }
+                    .disabled(entities.isEmpty)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Menu("Add Entity", systemImage: "plus") {
                         Button("New Human") { add(.human) }
                         Button("New Demon") { add(.demon) }
