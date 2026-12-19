@@ -12,7 +12,24 @@ enum SampleEntities {
         try? context.delete(model: Sheet.self)
         let entities = make()
         for entity in entities { context.insert(entity) }
-        context.insert(Sheet(name: "Kings and Behemoths", layout: layout(using: entities)))
+        let full = layout(using: entities)
+        context.insert(Sheet(name: "Kings and Behemoths", layout: full))
+
+        // Two more, so the browser has a split sheet and an unfinished one.
+        var split = full
+        split.rooms = RoomMap(secondRoom: GridCell.all.filter { $0.row >= 2 })
+        let traits = Dictionary(uniqueKeysWithValues: entities.map { ($0.uuid, $0.traits) })
+        if let imp = entities.first(where: { $0.strength == 2 }), let top = split.placement(at: GridCell(row: 3, column: 0), entities: traits) {
+            split.remove(top.id)
+            split.place(imp.traits, near: GridCell(row: 3, column: 0), entities: traits)
+        }
+        context.insert(Sheet(name: "Two Rooms", layout: split))
+
+        var started = SheetLayout()
+        for (index, entity) in entities.filter({ $0.footprint == .single }).enumerated() {
+            started.place(entity.traits, near: GridCell(row: 0, column: index), entities: traits)
+        }
+        context.insert(Sheet(name: "Work in Progress", layout: started))
         try? context.save()
     }
 

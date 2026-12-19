@@ -14,6 +14,8 @@ struct SheetCanvas: View {
     var flagged: Set<GridCell> = []
     /// Tints room B so the two rooms can be told apart while painting them.
     var tintsRooms = false
+    /// The coin-flip labels are left off thumbnails, where they are too small to read.
+    var showsLabels = true
     /// The longest side to decode each entity's art at, in pixels.
     var artPixels = 400
 
@@ -52,7 +54,7 @@ struct SheetCanvas: View {
                         }
                     }
                     // Leave room above a single-cell entity for its label.
-                    .padding(.top, covered.count == 1 ? cell * 0.2 : cell * 0.06)
+                    .padding(.top, covered.count == 1 && showsLabels ? cell * 0.2 : cell * 0.06)
                     .padding([.horizontal, .bottom], cell * 0.06)
                     .frame(width: frame.width, height: frame.height)
                     .overlay {
@@ -63,7 +65,7 @@ struct SheetCanvas: View {
                     }
                     .offset(x: frame.minX, y: frame.minY)
                 }
-                ForEach(GridCell.all, id: \.self) { gridCell in
+                ForEach(showsLabels ? GridCell.all : [], id: \.self) { gridCell in
                     Text(gridCell.flipLabel)
                         .font(.system(size: cell * 0.13, weight: .bold, design: .monospaced))
                         // A halo keeps the label readable over large art.

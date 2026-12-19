@@ -151,3 +151,35 @@ struct SheetTests {
             == CGRect(x: 100, y: 100, width: 200, height: 200))
     }
 }
+
+@MainActor
+struct SheetBrowserTests {
+    @Test func aCopyKeepsTheLayoutUnderANewIdentity() {
+        var layout = SheetLayout()
+        layout.place(EntityTraits(team: .demon, strength: 2), near: GridCell(row: 1, column: 1), entities: [:])
+        layout.rooms.toggle(GridCell(row: 3, column: 3))
+        let sheet = Sheet(name: "Opening", layout: layout)
+        let copy = sheet.copy()
+        #expect(copy.name == "Opening copy")
+        #expect(copy.layout == layout)
+        #expect(copy.uuid != sheet.uuid)
+        #expect(Sheet().copy().name == "Untitled Sheet copy")
+    }
+
+    @Test func sortingByNameReadsNumbersAsNumbers() {
+        let sheets = ["Sheet 10", "sheet 2", "Arena", "Sheet 1"].map { Sheet(name: $0) }
+        #expect(SheetSort.name.sorted(sheets).map(\.name) == ["Arena", "Sheet 1", "sheet 2", "Sheet 10"])
+    }
+
+    @Test func sortingByDate() {
+        let first = Sheet(name: "First"), second = Sheet(name: "Second"), third = Sheet(name: "Third")
+        let start = Date(timeIntervalSinceReferenceDate: 0)
+        for (offset, sheet) in [first, second, third].enumerated() {
+            sheet.createdAt = start.addingTimeInterval(Double(offset))
+            sheet.modifiedAt = start.addingTimeInterval(Double(offset))
+        }
+        first.modifiedAt = start.addingTimeInterval(100)
+        #expect(SheetSort.recent.sorted([second, third, first]).map(\.name) == ["First", "Third", "Second"])
+        #expect(SheetSort.oldest.sorted([second, third, first]).map(\.name) == ["First", "Second", "Third"])
+    }
+}
