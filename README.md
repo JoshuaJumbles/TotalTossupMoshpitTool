@@ -18,6 +18,26 @@ overlay. Most cover one cell; some cover more, and count their strength once
 per cell. A sheet is one room or two, and the bold line between rooms never
 cuts through an entity.
 
+## Exports
+
+A sheet exports as a PNG and a JSON file. The JSON (`total-tossup-moshpit.sheet`,
+version 1) holds:
+
+- `rooms`: the room, 0 or 1, of every cell, keyed by its four coin flips.
+- `placements`: each entity put down, with its `anchor` cell (the bottom-left
+  corner of its shape), its `facing`, and every cell it covers.
+- `entities`: the team, strength and shape of each entity used, so a sheet
+  can be read without the library. No art is included.
+- `totals`: strength per team and per room.
+
+The entity library exports as a zip holding `library.json`
+(`total-tossup-moshpit.library`, version 1), an `art` folder and a `damage`
+folder. Each entity in the manifest gives the paths of its left and right art
+and its damage SVG. Entity ids are the same in both exports.
+
+A shape is a list of offsets from its anchor: `rows` counts up and `columns`
+counts right.
+
 ## Roadmap
 
 1. Project bootstrap

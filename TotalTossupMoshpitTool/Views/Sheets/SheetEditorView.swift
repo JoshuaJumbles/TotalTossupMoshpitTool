@@ -19,6 +19,8 @@ struct SheetEditorView: View {
     @State private var selection: UUID?
     @State private var drag: DragState?
     @State private var paint: PaintState?
+    @State private var exported: ExportedFiles?
+    @State private var exportError: String?
 
     enum Mode: String, CaseIterable {
         case entities = "Entities"
@@ -96,6 +98,19 @@ struct SheetEditorView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("More", systemImage: "ellipsis.circle") {
+                    Button("Share Image", systemImage: "photo") {
+                        export { [try Exporter.imageFile(for: sheet, library: library)] }
+                    }
+                    Button("Share Data", systemImage: "curlybraces") {
+                        export { [try Exporter.dataFile(for: sheet, library: library)] }
+                    }
+                    Button("Share Both", systemImage: "square.and.arrow.up") {
+                        export {
+                            [try Exporter.imageFile(for: sheet, library: library),
+                             try Exporter.dataFile(for: sheet, library: library)]
+                        }
+                    }
+                    Divider()
                     Button("Clear Sheet", systemImage: "trash", role: .destructive) {
                         edit { $0.placements.removeAll() }
                     }
@@ -103,6 +118,7 @@ struct SheetEditorView: View {
                 }
             }
         }
+        .exportSharing(files: $exported, error: $exportError)
         .onAppear { layout = sheet.layout }
         .onChange(of: layout) {
             if sheet.layout != layout { sheet.layout = layout }
@@ -326,6 +342,18 @@ struct SheetEditorView: View {
         .padding(12)
         .frame(height: 104)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    // MARK: Export
+
+    private func export(_ make: () throws -> [URL]) {
+        // The stored sheet lags the editor by a moment; write it first.
+        if sheet.layout != layout { sheet.layout = layout }
+        do {
+            exported = ExportedFiles(urls: try make())
+        } catch {
+            exportError = error.localizedDescription
+        }
     }
 
     // MARK: Editing

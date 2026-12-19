@@ -11,6 +11,8 @@ struct SheetListView: View {
     @State private var renaming: Sheet?
     @State private var newName = ""
     @State private var deleting: Sheet?
+    @State private var exported: ExportedFiles?
+    @State private var exportError: String?
 
     private let columns = [GridItem(.adaptive(minimum: 150, maximum: 240), spacing: 14)]
 
@@ -43,6 +45,16 @@ struct SheetListView: View {
                                     Button("Duplicate", systemImage: "plus.square.on.square") {
                                         context.insert(sheet.copy())
                                     }
+                                    Button("Share Image and Data", systemImage: "square.and.arrow.up") {
+                                        do {
+                                            exported = ExportedFiles(urls: [
+                                                try Exporter.imageFile(for: sheet, library: library),
+                                                try Exporter.dataFile(for: sheet, library: library),
+                                            ])
+                                        } catch {
+                                            exportError = error.localizedDescription
+                                        }
+                                    }
                                     Button("Delete", systemImage: "trash", role: .destructive) {
                                         deleting = sheet
                                     }
@@ -71,6 +83,7 @@ struct SheetListView: View {
                     Button("New Sheet", systemImage: "plus") { add() }
                 }
             }
+            .exportSharing(files: $exported, error: $exportError)
             .alert("Rename Sheet", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $newName)
                 Button("Cancel", role: .cancel) {}
