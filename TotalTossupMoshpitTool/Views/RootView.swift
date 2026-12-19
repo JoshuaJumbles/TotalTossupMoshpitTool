@@ -19,36 +19,26 @@ enum AppTab: String, CaseIterable, Identifiable {
         case .entities: "figure.arms.open"
         }
     }
-
-    var emptyMessage: String {
-        switch self {
-        case .sheets: "Sheets are 4×4 layouts of humans and demons. The editor arrives in a later change."
-        case .entities: "Entities are the humans and demons placed on a sheet. The library arrives in a later change."
-        }
-    }
 }
 
 struct RootView: View {
-    @State private var selection: AppTab = .sheets
+    @State private var selection: AppTab = UserDefaults.standard.string(forKey: "startTab").flatMap(AppTab.init) ?? .sheets
 
     var body: some View {
         TabView(selection: $selection) {
-            ForEach(AppTab.allCases) { tab in
-                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-                    NavigationStack {
-                        ContentUnavailableView(
-                            "No \(tab.title) Yet",
-                            systemImage: tab.systemImage,
-                            description: Text(tab.emptyMessage)
-                        )
-                        .navigationTitle(tab.title)
-                    }
+            Tab(AppTab.sheets.title, systemImage: AppTab.sheets.systemImage, value: AppTab.sheets) {
+                NavigationStack {
+                    ContentUnavailableView(
+                        "No Sheets Yet",
+                        systemImage: AppTab.sheets.systemImage,
+                        description: Text("Sheets are 4×4 layouts of humans and demons. The editor arrives in a later change.")
+                    )
+                    .navigationTitle(AppTab.sheets.title)
                 }
+            }
+            Tab(AppTab.entities.title, systemImage: AppTab.entities.systemImage, value: AppTab.entities) {
+                EntityLibraryView()
             }
         }
     }
-}
-
-#Preview {
-    RootView()
 }
