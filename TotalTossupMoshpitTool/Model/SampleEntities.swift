@@ -12,6 +12,10 @@ enum SampleEntities {
         try? context.delete(model: Sheet.self)
         let entities = make()
         for entity in entities { context.insert(entity) }
+        // Two without art, to show the stand-in drawn for each shape.
+        let bend = Footprint([.init(rows: 0, columns: 0), .init(rows: 0, columns: 1), .init(rows: 1, columns: 1)])
+        context.insert(Entity(name: "Serpent", team: .demon, strength: 3, footprint: bend))
+        context.insert(Entity(name: "Giant", team: .human, strength: 8, footprint: .rectangle(rows: 2, columns: 1)))
         let full = layout(using: entities)
         context.insert(Sheet(name: "Kings and Behemoths", layout: full))
 

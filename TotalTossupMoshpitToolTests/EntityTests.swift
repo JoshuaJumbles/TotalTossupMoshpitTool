@@ -96,3 +96,43 @@ struct EntityTests {
         #expect(max(image.size.width, image.size.height) == 100)
     }
 }
+
+struct PlaceholderShapeTests {
+    let rect = CGRect(x: 0, y: 0, width: 200, height: 200)
+    /// Two cells along the bottom and one above the right-hand one.
+    let bend = Footprint([.init(rows: 0, columns: 0), .init(rows: 0, columns: 1), .init(rows: 1, columns: 1)])
+
+    @Test func theOutlineFollowsTheCellsCovered() {
+        let outline = bend.outline(in: rect)
+        #expect(outline.boundingRect == rect)
+        #expect(outline.contains(CGPoint(x: 50, y: 150)))
+        #expect(outline.contains(CGPoint(x: 150, y: 150)))
+        #expect(outline.contains(CGPoint(x: 150, y: 50)))
+        // The top-left cell is not part of the shape.
+        #expect(!outline.contains(CGPoint(x: 50, y: 50)))
+        // Neighbouring cells are joined, not drawn as separate boxes.
+        #expect(outline.cgPath.componentsSeparated().count == 1)
+        #expect(Footprint.single.outline(in: rect).boundingRect == rect)
+    }
+
+    @Test func theBadgeSitsOnTheAnchorCell() {
+        #expect(bend.badgeOffset == .init(rows: 0, columns: 0))
+        #expect(bend.frame(of: bend.badgeOffset, in: rect) == CGRect(x: 0, y: 100, width: 100, height: 100))
+        #expect(Footprint.largeSquare.badgeOffset == .init(rows: 0, columns: 0))
+
+        // A shape missing its anchor corner uses its lowest, leftmost cell.
+        let hook = Footprint([.init(rows: 0, columns: 1), .init(rows: 1, columns: 0), .init(rows: 1, columns: 1)])
+        #expect(hook.badgeOffset == .init(rows: 0, columns: 1))
+        #expect(hook.frame(of: hook.badgeOffset, in: rect) == CGRect(x: 100, y: 100, width: 100, height: 100))
+    }
+
+    @Test func aShapeIsCentredInAWiderSpace() {
+        let tall = Footprint.rectangle(rows: 2, columns: 1)
+        #expect(tall.frame(of: .init(rows: 0, columns: 0), in: rect) == CGRect(x: 50, y: 100, width: 100, height: 100))
+        // Joining the cells can leave the bounds a hair off whole numbers.
+        let bounds = tall.outline(in: rect).boundingRect
+        let expected = CGRect(x: 50, y: 0, width: 100, height: 200)
+        #expect(abs(bounds.minX - expected.minX) < 0.01 && abs(bounds.minY - expected.minY) < 0.01, "\(bounds)")
+        #expect(abs(bounds.maxX - expected.maxX) < 0.01 && abs(bounds.maxY - expected.maxY) < 0.01, "\(bounds)")
+    }
+}
