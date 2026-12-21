@@ -6,7 +6,8 @@ import Foundation
 enum ExportFormat {
     static let sheet = "total-tossup-moshpit.sheet"
     static let library = "total-tossup-moshpit.library"
-    static let version = 1
+    static let sheetVersion = 2
+    static let libraryVersion = 1
 
     static func encoder() -> JSONEncoder {
         let encoder = JSONEncoder()
@@ -63,10 +64,12 @@ struct EntityRecord: Codable, Equatable {
 /// about each entity used to play the sheet without the library.
 struct SheetDocument: Codable, Equatable {
     var format = ExportFormat.sheet
-    var version = ExportFormat.version
+    var version = ExportFormat.sheetVersion
     var id: UUID
     var name: String
-    var grid = Grid()
+    /// `compact`, `tall` or `square`: how much buffer surrounds the grid.
+    var layout: BoardShape
+    var grid: Grid
     var roomCount: Int
     /// The room, 0 or 1, of every cell, keyed by its four coin flips.
     var rooms: [String: Int]
@@ -81,35 +84,57 @@ struct SheetDocument: Codable, Equatable {
         /// Row 0 is the bottom row and column 0 the left column. A cell's
         /// flips are two bits for its row followed by two for its column.
         var origin = "bottom-left"
+        /// Rows of buffer above the grid and again below it, and columns of
+        /// buffer left of it and again right. Buffer cells have a row or
+        /// column of -1 or 4 and no flips.
+        var bufferRows: Int
+        var bufferColumns: Int
     }
 
     struct CellRecord: Codable, Equatable {
         var row: Int
         var column: Int
-        var flips: String
+        /// Left out for a cell in the buffer, which no flips land on.
+        var flips: String?
 
         init(_ cell: GridCell) {
             row = cell.row
             column = cell.column
-            flips = cell.flipLabel
+            flips = cell.isOnGrid ? cell.flipLabel : nil
         }
     }
 
     struct PlacementRecord: Codable, Equatable {
         var id: UUID
         var entity: UUID
-        /// The bottom-left corner of the entity's footprint.
+        /// The bottom-left corner of the entity's footprint, which may be
+        /// in the buffer.
         var anchor: CellRecord
         var facing: Facing
-        /// Every cell covered, by coin flips.
+        /// Every grid cell covered, by coin flips.
         var cells: [String]
+        /// How many of the entity's squares hang off the grid.
+        var squaresOffGrid: Int
     }
 
     struct Totals: Codable, Equatable {
-        var human: Int
-        var demon: Int
-        /// Total strength in room 0 and room 1; one entry for a one-room sheet.
-        var rooms: [Int]
+        var strength: Strength
+        var health: Health
+
+        /// Counted once per grid cell covered.
+        struct Strength: Codable, Equatable {
+            var human: Int
+            var demon: Int
+            /// Room 0 then room 1; one entry for a one-room sheet.
+            var rooms: [Int]
+        }
+
+        /// Counted for every square of an entity, on the grid or off it.
+        struct Health: Codable, Equatable {
+            var perSquare = SheetAnalysis.healthPerSquare
+            var human: Int
+            var demon: Int
+        }
     }
 
     @MainActor
@@ -121,15 +146,20 @@ struct SheetDocument: Codable, Equatable {
 
         id = sheet.uuid
         name = sheet.displayName
+        self.layout = layout.board
+        grid = Grid(bufferRows: layout.board.bufferRows, bufferColumns: layout.board.bufferColumns)
         roomCount = layout.rooms.roomCount
         rooms = Dictionary(uniqueKeysWithValues: GridCell.all.map { ($0.flipLabel, layout.rooms[$0]) })
         placements = layout.placements.map { placement in
-            PlacementRecord(
+            let covered = layout.cells(of: placement, entities: traits)
+            let onGrid = covered.filter(\.isOnGrid)
+            return PlacementRecord(
                 id: placement.id,
                 entity: placement.entityID,
                 anchor: CellRecord(placement.anchor),
                 facing: placement.facing,
-                cells: layout.cells(of: placement, entities: traits).filter(\.isOnGrid).sorted().map(\.flipLabel)
+                cells: onGrid.sorted().map(\.flipLabel),
+                squaresOffGrid: covered.count - onGrid.count
             )
         }
         var seen: Set<UUID> = []
@@ -138,9 +168,12 @@ struct SheetDocument: Codable, Equatable {
             .filter { seen.insert($0.uuid).inserted }
             .map(EntityRecord.init)
         totals = Totals(
-            human: analysis.strength(of: .human),
-            demon: analysis.strength(of: .demon),
-            rooms: (0..<layout.rooms.roomCount).map { analysis.strength(inRoom: $0) }
+            strength: .init(
+                human: analysis.strength(of: .human),
+                demon: analysis.strength(of: .demon),
+                rooms: (0..<layout.rooms.roomCount).map { analysis.strength(inRoom: $0) }
+            ),
+            health: .init(human: analysis.health(of: .human), demon: analysis.health(of: .demon))
         )
     }
 }
@@ -149,7 +182,7 @@ struct SheetDocument: Codable, Equatable {
 /// as files, at the paths each entity gives.
 struct LibraryDocument: Codable, Equatable {
     var format = ExportFormat.library
-    var version = ExportFormat.version
+    var version = ExportFormat.libraryVersion
     var exportedAt: Date
     var entities: [EntityRecord]
 }

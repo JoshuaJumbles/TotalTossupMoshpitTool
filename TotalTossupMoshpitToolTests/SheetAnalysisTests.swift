@@ -270,14 +270,14 @@ struct FlaggedCellTests {
 struct WallDrawingTests {
     @Test func aWallUnderTheTopRowRunsAlongItsLowerEdge() {
         let wall = RoomMap.Wall(first: GridCell(row: 2, column: 1), second: GridCell(row: 3, column: 1))
-        let ends = SheetCanvas.segment(for: wall, cell: 100)
+        let ends = BoardMetrics(board: .compact, cell: 100).segment(for: wall)
         #expect(ends.start == CGPoint(x: 100, y: 100))
         #expect(ends.end == CGPoint(x: 200, y: 100))
     }
 
     @Test func aWallBetweenColumnsRunsDownTheSharedEdge() {
         let wall = RoomMap.Wall(first: GridCell(row: 0, column: 1), second: GridCell(row: 0, column: 2))
-        let ends = SheetCanvas.segment(for: wall, cell: 100)
+        let ends = BoardMetrics(board: .compact, cell: 100).segment(for: wall)
         #expect(ends.start == CGPoint(x: 200, y: 300))
         #expect(ends.end == CGPoint(x: 200, y: 400))
     }

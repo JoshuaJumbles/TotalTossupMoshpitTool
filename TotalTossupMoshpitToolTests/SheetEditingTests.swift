@@ -143,11 +143,11 @@ struct SheetTests {
     }
 
     @Test func pointsMapToCells() {
-        #expect(SheetCanvas.gridCell(at: CGPoint(x: 10, y: 10), side: 400) == GridCell(row: 3, column: 0))
-        #expect(SheetCanvas.gridCell(at: CGPoint(x: 399, y: 399), side: 400) == GridCell(row: 0, column: 3))
-        #expect(SheetCanvas.gridCell(at: CGPoint(x: 150, y: 250), side: 400) == GridCell(row: 1, column: 1))
-        #expect(SheetCanvas.gridCell(at: CGPoint(x: -30, y: 900), side: 400) == GridCell(row: 0, column: 0))
-        #expect(SheetCanvas.frame(of: [GridCell(row: 1, column: 1), GridCell(row: 2, column: 2)], cell: 100)
+        #expect(BoardMetrics(board: .compact, cell: 100).cell(at: CGPoint(x: 10, y: 10)) == GridCell(row: 3, column: 0))
+        #expect(BoardMetrics(board: .compact, cell: 100).cell(at: CGPoint(x: 399, y: 399)) == GridCell(row: 0, column: 3))
+        #expect(BoardMetrics(board: .compact, cell: 100).cell(at: CGPoint(x: 150, y: 250)) == GridCell(row: 1, column: 1))
+        #expect(BoardMetrics(board: .compact, cell: 100).cell(at: CGPoint(x: -30, y: 900)) == GridCell(row: 0, column: 0))
+        #expect(BoardMetrics(board: .compact, cell: 100).frame(of: [GridCell(row: 1, column: 1), GridCell(row: 2, column: 2)])
             == CGRect(x: 100, y: 100, width: 200, height: 200))
     }
 }

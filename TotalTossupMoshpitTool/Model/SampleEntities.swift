@@ -30,6 +30,7 @@ enum SampleEntities {
             started.place(entity.traits, near: GridCell(row: 0, column: index), entities: traits)
         }
         context.insert(Sheet(name: "Work in Progress", layout: started))
+        context.insert(Sheet(name: "Tall Overhang", layout: tallLayout(using: entities)))
         try? context.save()
     }
 
@@ -60,20 +61,38 @@ enum SampleEntities {
     /// The hand-drawn sheet with a large demon above a large human, built
     /// from the sample entities.
     static func layout(using entities: [Entity]) -> SheetLayout {
-        let rows = [
+        layout(using: entities, board: .compact, rows: [
             "H1 .. .. H5",
             "H3 D6 .. H1",
             "D4 .. .. D4",
             "D2 H7 .. D4",
-        ]
+        ])
+    }
+
+    /// A tall board with a large demon hanging over the top edge and a large
+    /// human over the bottom, each half on the grid. 32 strength and 30 HP a side.
+    static func tallLayout(using entities: [Entity]) -> SheetLayout {
+        layout(using: entities, board: .tall, rows: [
+            ".. .. .. ..",
+            "H5 D6 .. H5",
+            "D4 H3 D4 H3",
+            "D2 H1 D2 H1",
+            "D4 .. .. D4",
+            ".. H7 .. ..",
+        ])
+    }
+
+    /// Builds a layout from text, top row first, buffer rows included.
+    private static func layout(using entities: [Entity], board: BoardShape, rows: [String]) -> SheetLayout {
         let traits = Dictionary(uniqueKeysWithValues: entities.map { ($0.uuid, $0.traits) })
-        var layout = SheetLayout()
+        var layout = SheetLayout(board: board)
         // Each large entity is written once, at its lower-left cell.
         for (line, text) in rows.enumerated() {
             for (column, token) in text.split(separator: " ").enumerated() where token != ".." {
                 let team: Team = token.first == "H" ? .human : .demon
                 guard let entity = entities.first(where: { $0.team == team && "\($0.strength)" == token.dropFirst() }) else { continue }
-                layout.place(entity.traits, near: GridCell(row: rows.count - 1 - line, column: column), entities: traits)
+                let cell = GridCell(row: rows.count - 1 - line - board.bufferRows, column: column - board.bufferColumns)
+                layout.place(entity.traits, near: cell, entities: traits)
             }
         }
         return layout

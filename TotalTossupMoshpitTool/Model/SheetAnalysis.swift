@@ -5,7 +5,8 @@ import Foundation
 enum LayoutIssue: Hashable, Sendable {
     /// The placement refers to an entity that is not in the library.
     case missingEntity(placement: UUID)
-    /// Part of the placement hangs over the edge of the grid.
+    /// Part of the placement hangs past the board's buffer, or none of it
+    /// is on the grid.
     case offGrid(placement: UUID)
     /// More than one placement covers the cell.
     case overlap(cell: GridCell)
@@ -16,6 +17,9 @@ enum LayoutIssue: Hashable, Sendable {
     case pairSameTeam(first: GridCell, team: Team)
     /// The two teams' total strengths differ.
     case teamStrengthMismatch(human: Int, demon: Int)
+    /// The two teams' total health differs. Only checked where entities can
+    /// hang over the edge; on a compact board the pair rule already ensures it.
+    case teamHealthMismatch(human: Int, demon: Int)
     /// The two rooms' total strengths differ.
     case roomStrengthMismatch(firstRoom: Int, secondRoom: Int)
     /// The bold line cuts through a large entity.
@@ -30,7 +34,7 @@ enum LayoutIssue: Hashable, Sendable {
         case .missingEntity:
             "A placed entity is no longer in the library."
         case .offGrid:
-            "An entity hangs over the edge of the grid."
+            "An entity hangs further over the edge than this layout allows."
         case .overlap(let cell):
             "More than one entity covers \(cell.flipLabel)."
         case .emptyCells(let cells):
@@ -41,6 +45,8 @@ enum LayoutIssue: Hashable, Sendable {
             "\(first.flipLabel) and \(first.pairPartner.flipLabel) are both \(team.rawValue)s; the last flip needs one of each."
         case .teamStrengthMismatch(let human, let demon):
             "Humans total \(human) and demons total \(demon)."
+        case .teamHealthMismatch(let human, let demon):
+            "Humans have \(human) HP and demons have \(demon)."
         case .roomStrengthMismatch(let firstRoom, let secondRoom):
             "Room A totals \(firstRoom) and room B totals \(secondRoom)."
         case .splitAcrossRooms:
@@ -64,8 +70,12 @@ struct SheetAnalysis: Sendable {
     /// overlap, or covered by an entity that overhangs or straddles the rooms.
     private(set) var flaggedCells: Set<GridCell> = []
 
+    /// Every square of an entity is worth this much health, on the grid or off it.
+    static let healthPerSquare = 3
+
     private var teams: [GridCell: Team] = [:]
     private var strengths: [GridCell: Int] = [:]
+    private var squares: [Team: Int] = [:]
     private let rooms: RoomMap
 
     /// - Parameter entities: the library, keyed by entity id.
@@ -80,7 +90,8 @@ struct SheetAnalysis: Sendable {
             }
             let covered = entity.footprint.cells(at: placement.anchor)
             let onGrid = covered.filter(\.isOnGrid)
-            if onGrid.count < covered.count {
+            squares[entity.team, default: 0] += covered.count
+            if onGrid.isEmpty || !covered.allSatisfy(layout.board.contains) {
                 issues.append(.offGrid(placement: placement.id))
                 flaggedCells.formUnion(onGrid)
             }
@@ -92,8 +103,9 @@ struct SheetAnalysis: Sendable {
                 claims[cell, default: 0] += 1
                 occupants[cell] = placement
                 teams[cell] = entity.team
-                // A large entity counts its strength once per cell: every
-                // cell is a separate result of the four flips.
+                // A large entity counts its strength once per grid cell:
+                // every cell is a separate result of the four flips. Squares
+                // hanging off the grid cannot be flipped, so add nothing.
                 strengths[cell] = entity.strength
             }
         }
@@ -115,6 +127,9 @@ struct SheetAnalysis: Sendable {
         if strength(of: .human) != strength(of: .demon) {
             issues.append(.teamStrengthMismatch(human: strength(of: .human), demon: strength(of: .demon)))
         }
+        if layout.board != .compact, health(of: .human) != health(of: .demon) {
+            issues.append(.teamHealthMismatch(human: health(of: .human), demon: health(of: .demon)))
+        }
         if layout.rooms.roomCount == 2 {
             if strength(inRoom: 0) != strength(inRoom: 1) {
                 issues.append(.roomStrengthMismatch(firstRoom: strength(inRoom: 0), secondRoom: strength(inRoom: 1)))
@@ -134,6 +149,12 @@ struct SheetAnalysis: Sendable {
     var isValid: Bool { issues.isEmpty }
 
     func team(at cell: GridCell) -> Team? { teams[cell] }
+
+    /// A team's total health: every square its entities cover, including
+    /// those hanging off the grid.
+    func health(of team: Team) -> Int {
+        squares[team, default: 0] * Self.healthPerSquare
+    }
 
     /// Total strength, optionally narrowed to one team, one room, or both.
     func strength(of team: Team? = nil, inRoom room: Int? = nil) -> Int {

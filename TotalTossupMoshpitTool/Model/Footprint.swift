@@ -52,17 +52,23 @@ struct Footprint: Hashable, Codable, Sendable {
         offsets.map { GridCell(row: anchor.row + $0.rows, column: anchor.column + $0.columns) }
     }
 
-    func fits(at anchor: GridCell) -> Bool {
-        cells(at: anchor).allSatisfy(\.isOnGrid)
+    /// Whether the shape can sit at `anchor`: wholly on the board, buffer
+    /// included, with at least one cell on the grid itself.
+    func fits(at anchor: GridCell, in board: BoardShape = .compact) -> Bool {
+        let covered = cells(at: anchor)
+        return covered.allSatisfy(board.contains) && covered.contains(where: \.isOnGrid)
     }
 
-    /// The anchor nearest to `anchor` that keeps the whole shape on the grid,
-    /// for snapping a drag near an edge. Nil if the shape is larger than the grid.
-    func clampedAnchor(near anchor: GridCell) -> GridCell? {
-        guard rows <= GridCell.gridSize, columns <= GridCell.gridSize else { return nil }
-        return GridCell(
-            row: min(max(anchor.row, 0), GridCell.gridSize - rows),
-            column: min(max(anchor.column, 0), GridCell.gridSize - columns)
-        )
+    /// The anchor nearest to `anchor` where the shape fits, for snapping a
+    /// drag near an edge. Nil if it fits nowhere on the board.
+    func clampedAnchor(near anchor: GridCell, in board: BoardShape = .compact) -> GridCell? {
+        board.cells
+            .filter { fits(at: $0, in: board) }
+            .min { distance(from: $0, to: anchor) < distance(from: $1, to: anchor) }
+    }
+
+    private func distance(from cell: GridCell, to other: GridCell) -> Int {
+        let rows = cell.row - other.row, columns = cell.column - other.column
+        return rows * rows + columns * columns
     }
 }

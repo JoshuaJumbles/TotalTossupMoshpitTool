@@ -79,3 +79,39 @@ struct GridCell: Hashable, Codable, Sendable, Comparable {
         ].filter(\.isOnGrid)
     }
 }
+
+/// How much room a sheet has around the 4×4 grid. Large entities can hang
+/// over an edge into this buffer, which is never the result of a flip: the
+/// pair, strength and room rules only look at the grid itself.
+enum BoardShape: String, Codable, CaseIterable, Sendable, Identifiable {
+    /// The grid alone.
+    case compact
+    /// A buffer row above and below, suiting a playing card.
+    case tall
+    /// A buffer on all four sides.
+    case square
+
+    var id: Self { self }
+
+    var title: String { rawValue.capitalized }
+
+    /// Buffer rows above the grid, and the same number below.
+    var bufferRows: Int { self == .compact ? 0 : 1 }
+    /// Buffer columns left of the grid, and the same number right.
+    var bufferColumns: Int { self == .square ? 1 : 0 }
+
+    var rows: Int { GridCell.gridSize + 2 * bufferRows }
+    var columns: Int { GridCell.gridSize + 2 * bufferColumns }
+
+    func contains(_ cell: GridCell) -> Bool {
+        (-bufferRows..<GridCell.gridSize + bufferRows).contains(cell.row)
+            && (-bufferColumns..<GridCell.gridSize + bufferColumns).contains(cell.column)
+    }
+
+    /// Every cell of the grid and its buffer, bottom row first, left to right.
+    var cells: [GridCell] {
+        (-bufferRows..<GridCell.gridSize + bufferRows).flatMap { row in
+            (-bufferColumns..<GridCell.gridSize + bufferColumns).map { GridCell(row: row, column: $0) }
+        }
+    }
+}

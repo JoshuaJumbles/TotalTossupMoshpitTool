@@ -1,7 +1,8 @@
 import Foundation
 
 /// The edits the sheet editor makes. Each keeps the layout free of overlaps
-/// and overhangs, so those only arise from data made elsewhere.
+/// and of overhangs the board has no room for, so those only arise from
+/// data made elsewhere or from choosing a smaller board.
 extension SheetLayout {
     /// The cells a placement covers. A placement whose entity is missing
     /// from `entities` is treated as covering its anchor only.
@@ -15,10 +16,10 @@ extension SheetLayout {
     }
 
     /// Puts an entity down on or near a cell, nudged inward if its shape
-    /// would hang over the edge, and removes whatever it lands on.
+    /// would hang past the board, and removes whatever it lands on.
     @discardableResult
     mutating func place(_ entity: EntityTraits, near cell: GridCell, entities: [UUID: EntityTraits]) -> Placement? {
-        guard let anchor = entity.footprint.clampedAnchor(near: cell) else { return nil }
+        guard let anchor = entity.footprint.clampedAnchor(near: cell, in: board) else { return nil }
         let covered = Set(entity.footprint.cells(at: anchor))
         placements = placements.filter { covered.isDisjoint(with: cells(of: $0, entities: entities)) }
         let placement = Placement(
@@ -36,7 +37,7 @@ extension SheetLayout {
     mutating func move(_ id: UUID, near cell: GridCell, entities: [UUID: EntityTraits]) {
         guard let index = placements.firstIndex(where: { $0.id == id }) else { return }
         let footprint = entities[placements[index].entityID]?.footprint ?? .single
-        guard let anchor = footprint.clampedAnchor(near: cell) else { return }
+        guard let anchor = footprint.clampedAnchor(near: cell, in: board) else { return }
         let origin = placements[index].anchor
         guard anchor != origin else { return }
 

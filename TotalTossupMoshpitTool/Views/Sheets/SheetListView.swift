@@ -123,7 +123,10 @@ private struct SheetCard: View {
         let layout = sheet.layout
         let analysis = SheetAnalysis(layout, entities: traits)
         VStack(alignment: .leading, spacing: 6) {
-            SheetCanvas(layout: layout, entities: entities, showsLabels: false, artPixels: 160)
+            // Every card gets a square, whatever the board's shape.
+            Color.clear
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { SheetCanvas(layout: layout, entities: entities, showsLabels: false, artPixels: 160) }
             Text(sheet.displayName)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
@@ -140,6 +143,9 @@ private struct SheetCard: View {
                 Text("· \(analysis.strength(of: .human)) v \(analysis.strength(of: .demon))")
                 if layout.rooms.roomCount == 2 {
                     Text("· 2 rooms")
+                }
+                if layout.board != .compact {
+                    Text("· \(layout.board.rawValue)")
                 }
                 Spacer(minLength: 0)
             }
