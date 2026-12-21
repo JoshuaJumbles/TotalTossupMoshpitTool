@@ -19,11 +19,15 @@ enum Exporter {
 
     // MARK: Sheets
 
-    /// The sheet drawn as the editor shows it, in light colours.
+    /// The sheet drawn as the editor shows it, in light colours on white.
+    /// `side` is the width of the 4×4 grid; a board with a buffer makes a
+    /// larger image, so the grid is the same size in every export.
     static func image(of layout: SheetLayout, library: [Entity], side: CGFloat = 2048) -> UIImage? {
         let entities = Dictionary(library.map { ($0.uuid, $0) }, uniquingKeysWith: { first, _ in first })
+        let size = BoardMetrics(board: layout.board, cell: side / CGFloat(GridCell.gridSize)).size
         let content = SheetCanvas(layout: layout, entities: entities, artPixels: Int(side / 2))
-            .frame(width: side, height: side)
+            .frame(width: size.width, height: size.height)
+            .background(Color.white)
             .environment(\.colorScheme, .light)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 1

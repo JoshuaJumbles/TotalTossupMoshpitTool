@@ -1,5 +1,73 @@
 import SwiftUI
 
+/// Where a board's cells are drawn. Row 0 is at the bottom, and the buffer
+/// around the grid, if the board has one, is part of the drawing.
+struct BoardMetrics {
+    let board: BoardShape
+    /// The side of one cell.
+    let cell: CGFloat
+
+    init(board: BoardShape, cell: CGFloat) {
+        self.board = board
+        self.cell = cell
+    }
+
+    /// The largest board that fits in `size`.
+    init(board: BoardShape, fitting size: CGSize) {
+        self.init(board: board, cell: min(size.width / CGFloat(board.columns), size.height / CGFloat(board.rows)))
+    }
+
+    var size: CGSize {
+        CGSize(width: CGFloat(board.columns) * cell, height: CGFloat(board.rows) * cell)
+    }
+
+    /// Width over height.
+    var aspectRatio: CGFloat { CGFloat(board.columns) / CGFloat(board.rows) }
+
+    /// The 4×4 grid itself.
+    var gridFrame: CGRect {
+        frame(of: [GridCell(row: 0, column: 0), GridCell(row: GridCell.gridSize - 1, column: GridCell.gridSize - 1)])
+    }
+
+    /// The rectangle bounding some cells.
+    func frame(of cells: [GridCell]) -> CGRect {
+        let rows = cells.map(\.row), columns = cells.map(\.column)
+        guard let top = rows.max(), let bottom = rows.min(), let left = columns.min(), let right = columns.max() else {
+            return .zero
+        }
+        return CGRect(
+            x: CGFloat(left + board.bufferColumns) * cell,
+            y: CGFloat(GridCell.gridSize - 1 + board.bufferRows - top) * cell,
+            width: CGFloat(right - left + 1) * cell,
+            height: CGFloat(top - bottom + 1) * cell
+        )
+    }
+
+    func origin(of cells: [GridCell]) -> CGSize {
+        let frame = frame(of: cells)
+        return CGSize(width: frame.minX, height: frame.minY)
+    }
+
+    /// The two ends of the bold line along one wall.
+    func segment(for wall: RoomMap.Wall) -> (start: CGPoint, end: CGPoint) {
+        let first = frame(of: [wall.first])
+        return wall.isHorizontal
+            ? (CGPoint(x: first.minX, y: first.minY), CGPoint(x: first.maxX, y: first.minY))
+            : (CGPoint(x: first.maxX, y: first.minY), CGPoint(x: first.maxX, y: first.maxY))
+    }
+
+    /// The cell under a point, buffer cells included. Points outside the
+    /// board are pulled to the nearest edge cell.
+    func cell(at point: CGPoint) -> GridCell {
+        let column = min(max(Int((point.x / cell).rounded(.down)), 0), board.columns - 1)
+        let line = min(max(Int((point.y / cell).rounded(.down)), 0), board.rows - 1)
+        return GridCell(
+            row: GridCell.gridSize - 1 + board.bufferRows - line,
+            column: column - board.bufferColumns
+        )
+    }
+}
+
 /// Draws a layout: the grid, the coin-flip labels and the entities. It does
 /// no editing itself, so the editor and exports can share it.
 struct SheetCanvas: View {
@@ -16,33 +84,54 @@ struct SheetCanvas: View {
     var tintsRooms = false
     /// The coin-flip labels are left off thumbnails, where they are too small to read.
     var showsLabels = true
+    /// Outlines the buffer's squares, to show while editing where an entity
+    /// can hang over the edge.
+    var showsBuffer = false
     /// The longest side to decode each entity's art at, in pixels.
     var artPixels = 400
 
     var body: some View {
         GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            let cell = side / CGFloat(GridCell.gridSize)
+            let metrics = BoardMetrics(board: layout.board, fitting: proxy.size)
+            let cell = metrics.cell
             ZStack(alignment: .topLeading) {
-                ForEach(GridCell.all, id: \.self) { gridCell in
-                    Rectangle()
-                        .fill(Self.isShaded(gridCell) ? Color(.systemGray5) : Color(.systemBackground))
-                        .overlay {
-                            if tintsRooms, layout.rooms[gridCell] == 1 {
-                                Color.accentColor.opacity(0.25)
-                            }
-                            if highlight.contains(gridCell) {
-                                Color.accentColor.opacity(0.3)
-                            }
+                ForEach(layout.board.cells, id: \.self) { gridCell in
+                    Group {
+                        if gridCell.isOnGrid {
+                            Rectangle()
+                                .fill(Self.isShaded(gridCell) ? Color(.systemGray5) : Color(.systemBackground))
+                                .overlay {
+                                    if tintsRooms, layout.rooms[gridCell] == 1 {
+                                        Color.accentColor.opacity(0.25)
+                                    }
+                                }
+                                .border(Color.primary.opacity(0.25), width: 0.5)
+                        } else if showsBuffer {
+                            Rectangle()
+                                .strokeBorder(Color.primary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                                .padding(cell * 0.04)
+                        } else {
+                            Color.clear
                         }
-                        .border(Color.primary.opacity(0.25), width: 0.5)
-                        .frame(width: cell, height: cell)
-                        .offset(Self.origin(of: [gridCell], cell: cell))
+                    }
+                    .overlay {
+                        if highlight.contains(gridCell) {
+                            Color.accentColor.opacity(0.3)
+                        }
+                    }
+                    .frame(width: cell, height: cell)
+                    .offset(metrics.origin(of: [gridCell]))
                 }
+                // The grid's border goes under the entities, so one hanging
+                // over an edge is drawn across it.
+                Rectangle()
+                    .strokeBorder(Color.primary, lineWidth: max(cell * 0.02, 1.5))
+                    .frame(width: metrics.gridFrame.width, height: metrics.gridFrame.height)
+                    .offset(x: metrics.gridFrame.minX, y: metrics.gridFrame.minY)
                 ForEach(layout.placements) { placement in
                     let entity = entities[placement.entityID]
                     let covered = (entity?.footprint ?? .single).cells(at: placement.anchor)
-                    let frame = Self.frame(of: covered, cell: cell)
+                    let frame = metrics.frame(of: covered)
                     Group {
                         if let entity {
                             EntityArtView(entity: entity, facing: placement.facing, maxPixels: artPixels)
@@ -74,70 +163,36 @@ struct SheetCanvas: View {
                         .shadow(color: Color(.systemBackground), radius: cell * 0.012)
                         .padding(.top, cell * 0.04)
                         .frame(width: cell, height: cell, alignment: .top)
-                        .offset(Self.origin(of: [gridCell], cell: cell))
+                        .offset(metrics.origin(of: [gridCell]))
                 }
                 ForEach(flagged.sorted(), id: \.self) { gridCell in
                     Rectangle()
                         .strokeBorder(Color.orange, lineWidth: max(cell * 0.035, 2))
                         .frame(width: cell, height: cell)
-                        .offset(Self.origin(of: [gridCell], cell: cell))
+                        .offset(metrics.origin(of: [gridCell]))
                 }
                 Path { path in
                     for wall in layout.rooms.walls {
-                        let ends = Self.segment(for: wall, cell: cell)
+                        let ends = metrics.segment(for: wall)
                         path.move(to: ends.start)
                         path.addLine(to: ends.end)
                     }
                 }
                 .stroke(Color.primary, style: StrokeStyle(lineWidth: max(cell * 0.06, 4), lineCap: .square))
-                .frame(width: side, height: side)
-                .clipped()
-                Rectangle()
-                    .strokeBorder(Color.primary, lineWidth: max(cell * 0.02, 1.5))
-                    .frame(width: side, height: side)
+                .frame(width: metrics.size.width, height: metrics.size.height)
+                // The line's square ends would otherwise poke past the border.
+                .clipShape(Path(metrics.gridFrame))
             }
-            .frame(width: side, height: side)
+            .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
+            // An entity the board has no room for is cut off at its edge
+            // rather than drawn over whatever surrounds the canvas.
+            .clipped()
         }
-        .aspectRatio(1, contentMode: .fit)
+        .aspectRatio(BoardMetrics(board: layout.board, cell: 1).aspectRatio, contentMode: .fit)
     }
 
     /// The pairs are shaded in a checkerboard, as on the printed sheets.
     static func isShaded(_ cell: GridCell) -> Bool {
         !(cell.row + cell.pairInRow).isMultiple(of: 2)
-    }
-
-    /// The rectangle bounding some cells. Row 0 is drawn at the bottom.
-    static func frame(of cells: [GridCell], cell: CGFloat) -> CGRect {
-        let rows = cells.map(\.row), columns = cells.map(\.column)
-        guard let top = rows.max(), let bottom = rows.min(), let left = columns.min(), let right = columns.max() else {
-            return .zero
-        }
-        return CGRect(
-            x: CGFloat(left) * cell,
-            y: CGFloat(GridCell.gridSize - 1 - top) * cell,
-            width: CGFloat(right - left + 1) * cell,
-            height: CGFloat(top - bottom + 1) * cell
-        )
-    }
-
-    /// The two ends of the bold line along one wall.
-    static func segment(for wall: RoomMap.Wall, cell: CGFloat) -> (start: CGPoint, end: CGPoint) {
-        let first = frame(of: [wall.first], cell: cell)
-        return wall.isHorizontal
-            ? (CGPoint(x: first.minX, y: first.minY), CGPoint(x: first.maxX, y: first.minY))
-            : (CGPoint(x: first.maxX, y: first.minY), CGPoint(x: first.maxX, y: first.maxY))
-    }
-
-    static func origin(of cells: [GridCell], cell: CGFloat) -> CGSize {
-        let frame = frame(of: cells, cell: cell)
-        return CGSize(width: frame.minX, height: frame.minY)
-    }
-
-    /// The cell under a point in a canvas of the given side. Points outside
-    /// are pulled to the nearest edge cell.
-    static func gridCell(at point: CGPoint, side: CGFloat) -> GridCell {
-        let cell = side / CGFloat(GridCell.gridSize)
-        let clamp = { (value: CGFloat) in min(max(Int((value / cell).rounded(.down)), 0), GridCell.gridSize - 1) }
-        return GridCell(row: GridCell.gridSize - 1 - clamp(point.y), column: clamp(point.x))
     }
 }

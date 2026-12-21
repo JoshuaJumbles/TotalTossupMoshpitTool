@@ -17,14 +17,17 @@ struct ExportTests {
         let sheet = sheet
         let document = SheetDocument(sheet: sheet, library: library)
         #expect(document.format == "total-tossup-moshpit.sheet")
-        #expect(document.version == 1)
+        #expect(document.version == 2)
+        #expect(document.layout == .compact)
+        #expect(document.grid.bufferRows == 0)
         #expect(document.id == sheet.uuid)
         #expect(document.roomCount == 2)
         #expect(document.rooms.count == 16)
         #expect(document.rooms["0000"] == 0)
         #expect(document.rooms["1111"] == 1)
         #expect(document.placements.count == 10)
-        #expect(document.totals == .init(human: 38, demon: 38, rooms: [42, 34]))
+        #expect(document.totals.strength == .init(human: 38, demon: 38, rooms: [42, 34]))
+        #expect(document.totals.health == .init(human: 24, demon: 24))
 
         // Seven different entities are used; each is listed once, without art.
         #expect(document.entities.count == 7)
@@ -54,7 +57,7 @@ struct ExportTests {
         let document = SheetDocument(sheet: Sheet(name: "", layout: SampleEntities.layout(using: library)), library: library)
         #expect(document.name == "Untitled Sheet")
         #expect(document.roomCount == 1)
-        #expect(document.totals.rooms == [76])
+        #expect(document.totals.strength.rooms == [76])
         #expect(Set(document.rooms.values) == [0])
     }
 

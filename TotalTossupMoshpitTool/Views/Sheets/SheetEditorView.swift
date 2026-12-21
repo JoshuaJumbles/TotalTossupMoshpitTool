@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Lay out a sheet. In Entities mode, pick an entity from the tray and tap
 /// cells to place it, drag placed entities to move them, and tap one to flip
-/// or remove it. In Rooms mode, tap or drag across cells to move them
-/// between the two rooms.
+/// or remove it. In Board mode, choose how much buffer surrounds the grid,
+/// and tap or drag across cells to move them between the two rooms.
 struct SheetEditorView: View {
     @Bindable var sheet: Sheet
     @Query(sort: [SortDescriptor(\Entity.strength), SortDescriptor(\Entity.createdAt)])
@@ -24,7 +24,7 @@ struct SheetEditorView: View {
 
     enum Mode: String, CaseIterable {
         case entities = "Entities"
-        case rooms = "Rooms"
+        case rooms = "Board"
     }
 
     private struct DragState {
@@ -65,8 +65,11 @@ struct SheetEditorView: View {
             let gridSide = max(min(proxy.size.height - 24, proxy.size.width - 24 - 16 - 280), 120)
             arrangement {
                 VStack(spacing: 8) {
-                    if !isWide { StrengthTotalsView(analysis: analysis, roomCount: shown.rooms.roomCount) }
+                    if !isWide { StrengthTotalsView(analysis: analysis, layout: shown) }
                     grid(analysis)
+                        // A tall board would otherwise push the controls
+                        // off a phone's screen; it shrinks to leave room.
+                        .frame(maxHeight: isWide ? nil : max(proxy.size.width - 24, proxy.size.height * 0.5))
                     if !isWide { actionBar }
                 }
                 .frame(width: isWide ? gridSide : nil)
@@ -74,7 +77,7 @@ struct SheetEditorView: View {
                 .layoutPriority(1)
                 VStack(spacing: 10) {
                     if isWide {
-                        StrengthTotalsView(analysis: analysis, roomCount: shown.rooms.roomCount)
+                        StrengthTotalsView(analysis: analysis, layout: shown)
                         actionBar
                     }
                     Picker("Editing", selection: $mode) {
@@ -138,29 +141,30 @@ struct SheetEditorView: View {
             selection: drag?.id ?? selection,
             highlight: drag?.landing ?? [],
             flagged: analysis.flaggedCells,
-            tintsRooms: mode == .rooms
+            tintsRooms: mode == .rooms,
+            showsBuffer: true
         )
         .overlay {
             GeometryReader { proxy in
-                let side = min(proxy.size.width, proxy.size.height)
+                let metrics = BoardMetrics(board: shown.board, fitting: proxy.size)
                 switch mode {
                 case .entities:
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(
                             DragGesture(minimumDistance: 8)
-                                .onChanged { dragChanged($0, side: side) }
+                                .onChanged { dragChanged($0, metrics: metrics) }
                                 .onEnded { _ in dragEnded() }
                         )
                         .simultaneousGesture(
-                            SpatialTapGesture().onEnded { tapped(SheetCanvas.gridCell(at: $0.location, side: side)) }
+                            SpatialTapGesture().onEnded { tapped(metrics.cell(at: $0.location)) }
                         )
                 case .rooms:
                     Color.clear
                         .contentShape(Rectangle())
                         .gesture(
                             DragGesture(minimumDistance: 0)
-                                .onChanged { paintChanged(SheetCanvas.gridCell(at: $0.location, side: side)) }
+                                .onChanged { paintChanged(metrics.cell(at: $0.location)) }
                                 .onEnded { _ in paintEnded() }
                         )
                 }
@@ -181,9 +185,9 @@ struct SheetEditorView: View {
         }
     }
 
-    private func dragChanged(_ value: DragGesture.Value, side: CGFloat) {
+    private func dragChanged(_ value: DragGesture.Value, metrics: BoardMetrics) {
         if drag == nil {
-            let start = SheetCanvas.gridCell(at: value.startLocation, side: side)
+            let start = metrics.cell(at: value.startLocation)
             guard let placement = layout.placement(at: start, entities: traits) else { return }
             armed = nil
             drag = DragState(
@@ -195,7 +199,7 @@ struct SheetEditorView: View {
             )
         }
         guard var state = drag else { return }
-        let under = SheetCanvas.gridCell(at: value.location, side: side)
+        let under = metrics.cell(at: value.location)
         var preview = layout
         preview.move(
             state.id,
@@ -220,6 +224,8 @@ struct SheetEditorView: View {
     /// A stroke moves every cell it crosses into the room the first cell
     /// was not in, so one drag draws a whole region.
     private func paintChanged(_ cell: GridCell) {
+        // The buffer belongs to no room.
+        guard cell.isOnGrid else { return }
         var state = paint ?? PaintState(room: 1 - layout.rooms[cell], preview: layout)
         state.preview.rooms[cell] = state.room
         paint = state
@@ -321,6 +327,21 @@ struct SheetEditorView: View {
     // MARK: Rooms
 
     private var roomPanel: some View {
+        VStack(spacing: 10) {
+            Picker("Layout", selection: Binding(
+                get: { layout.board },
+                set: { board in edit { $0.board = board } }
+            )) {
+                ForEach(BoardShape.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            rooms
+        }
+        .padding(12)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var rooms: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(layout.rooms.roomCount == 1 ? "One room" : "Two rooms")
@@ -339,9 +360,7 @@ struct SheetEditorView: View {
         }
         .buttonStyle(.bordered)
         .font(.subheadline)
-        .padding(12)
-        .frame(height: 104)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+        .frame(minHeight: 40)
     }
 
     // MARK: Export
@@ -377,36 +396,65 @@ struct SheetEditorView: View {
     }
 }
 
-/// The running totals the rules compare: the two teams, and the two rooms
-/// when the sheet has them.
+/// The running totals the rules compare: the two teams' strength, the two
+/// rooms when the sheet has them, and the teams' health where entities can
+/// hang over the edge.
 struct StrengthTotalsView: View {
     let analysis: SheetAnalysis
-    let roomCount: Int
+    let layout: SheetLayout
 
     var body: some View {
-        HStack(spacing: 8) {
-            comparison(
-                ("Humans", analysis.strength(of: .human)),
-                ("Demons", analysis.strength(of: .demon))
-            )
-            if roomCount == 2 {
-                comparison(
-                    ("Room A", analysis.strength(inRoom: 0)),
-                    ("Room B", analysis.strength(inRoom: 1))
-                )
+        Group {
+            if layout.board == .compact {
+                HStack(spacing: 8) { strengths }
+            } else {
+                // Three totals rarely fit across a phone; health drops to
+                // its own line when they do not.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        strengths.fixedSize()
+                        health.fixedSize()
+                    }
+                    VStack(spacing: 6) {
+                        HStack(spacing: 8) { strengths }
+                        health
+                    }
+                }
             }
         }
         .font(.subheadline)
     }
 
-    private func comparison(_ first: (String, Int), _ second: (String, Int)) -> some View {
+    @ViewBuilder
+    private var strengths: some View {
+        comparison(
+            ("Humans", analysis.strength(of: .human)),
+            ("Demons", analysis.strength(of: .demon))
+        )
+        if layout.rooms.roomCount == 2 {
+            comparison(
+                ("Room A", analysis.strength(inRoom: 0)),
+                ("Room B", analysis.strength(inRoom: 1))
+            )
+        }
+    }
+
+    private var health: some View {
+        comparison(
+            ("Humans", analysis.health(of: .human)),
+            ("Demons", analysis.health(of: .demon)),
+            unit: " HP"
+        )
+    }
+
+    private func comparison(_ first: (String, Int), _ second: (String, Int), unit: String = "") -> some View {
         let isEven = first.1 == second.1
         return HStack(spacing: 6) {
-            Text("\(first.0) \(first.1)")
+            Text("\(first.0) \(first.1)\(unit)")
             Image(systemName: isEven ? "equal" : "notequal")
                 .foregroundStyle(isEven ? Color.secondary : Color.orange)
                 .fontWeight(.bold)
-            Text("\(second.0) \(second.1)")
+            Text("\(second.0) \(second.1)\(unit)")
         }
         .monospacedDigit()
         .lineLimit(1)
@@ -416,7 +464,7 @@ struct StrengthTotalsView: View {
         .frame(maxWidth: .infinity)
         .background(Color(.secondarySystemBackground), in: Capsule())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(first.0) \(first.1), \(second.0) \(second.1), \(isEven ? "even" : "uneven")")
+        .accessibilityLabel("\(first.0) \(first.1)\(unit), \(second.0) \(second.1)\(unit), \(isEven ? "even" : "uneven")")
     }
 }
 

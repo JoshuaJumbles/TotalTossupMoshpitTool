@@ -38,4 +38,23 @@ struct Placement: Hashable, Codable, Sendable, Identifiable {
 struct SheetLayout: Hashable, Codable, Sendable {
     var placements: [Placement] = []
     var rooms: RoomMap = .single
+    /// How much buffer surrounds the grid for entities to hang over its edge.
+    var board: BoardShape = .compact
+
+    private enum CodingKeys: String, CodingKey {
+        case placements, rooms, board
+    }
+}
+
+extension SheetLayout {
+    /// Sheets saved before boards had shapes have no `board`, and one from a
+    /// newer version may name a shape this one does not know. Both read as
+    /// compact, which keeps their placements and flags any overhang.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        placements = try container.decodeIfPresent([Placement].self, forKey: .placements) ?? []
+        rooms = try container.decodeIfPresent(RoomMap.self, forKey: .rooms) ?? .single
+        let name = try container.decodeIfPresent(String.self, forKey: .board)
+        board = name.flatMap(BoardShape.init(rawValue:)) ?? .compact
+    }
 }

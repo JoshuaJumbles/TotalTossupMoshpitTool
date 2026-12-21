@@ -18,17 +18,41 @@ overlay. Most cover one cell; some cover more, and count their strength once
 per cell. A sheet is one room or two, and the bold line between rooms never
 cuts through an entity.
 
+## Board layouts
+
+A sheet is always a 4×4 grid, and only those 16 cells can be the result of
+the coin flips. A sheet's layout can add a buffer one square deep around the
+grid for large entities to hang over its edge:
+
+- **Compact**: the grid alone.
+- **Tall**: a buffer row above and below, suiting a playing card.
+- **Square**: a buffer on all four sides.
+
+An entity must keep at least one square on the grid. The pair, strength and
+room rules count only the grid cells it covers, so a strength 6 entity half
+off the board counts 12. Every square is worth 3 HP wherever it is, and the
+two teams must have the same HP, so they must hang the same number of squares
+over the edge.
+
 ## Exports
 
 A sheet exports as a PNG and a JSON file. The JSON (`total-tossup-moshpit.sheet`,
-version 1) holds:
+version 2) holds:
 
+- `layout`: `compact`, `tall` or `square`, and under `grid` the rows and
+  columns of buffer that layout adds on each side.
 - `rooms`: the room, 0 or 1, of every cell, keyed by its four coin flips.
 - `placements`: each entity put down, with its `anchor` cell (the bottom-left
-  corner of its shape), its `facing`, and every cell it covers.
+  corner of its shape), its `facing`, the grid cells it covers, and
+  `squaresOffGrid`, how many of its squares hang over the edge. An anchor in
+  the buffer has a row or column of -1 or 4 and no `flips`.
 - `entities`: the team, strength and shape of each entity used, so a sheet
   can be read without the library. No art is included.
-- `totals`: strength per team and per room.
+- `totals`: `strength` per team and per room, and `health` per team.
+
+Version 1 had no layouts: it lacked `layout`, the buffer sizes,
+`squaresOffGrid` and `health`, and kept the strength totals directly under
+`totals`.
 
 The entity library exports as a zip holding `library.json`
 (`total-tossup-moshpit.library`, version 1), an `art` folder and a `damage`
