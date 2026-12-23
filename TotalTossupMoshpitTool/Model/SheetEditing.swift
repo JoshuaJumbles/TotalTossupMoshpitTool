@@ -7,7 +7,12 @@ extension SheetLayout {
     /// The cells a placement covers. A placement whose entity is missing
     /// from `entities` is treated as covering its anchor only.
     func cells(of placement: Placement, entities: [UUID: EntityTraits]) -> [GridCell] {
-        (entities[placement.entityID]?.footprint ?? .single).cells(at: placement.anchor)
+        footprint(of: placement, entities: entities).cells(at: placement.anchor)
+    }
+
+    /// A placement's shape as it lies on the sheet: mirrored when it faces left.
+    func footprint(of placement: Placement, entities: [UUID: EntityTraits]) -> Footprint {
+        (entities[placement.entityID]?.footprint ?? .single).facing(placement.facing)
     }
 
     /// The placement drawn on a cell: the last one covering it.
@@ -36,7 +41,7 @@ extension SheetLayout {
     /// otherwise whatever it lands on is removed.
     mutating func move(_ id: UUID, near cell: GridCell, entities: [UUID: EntityTraits]) {
         guard let index = placements.firstIndex(where: { $0.id == id }) else { return }
-        let footprint = entities[placements[index].entityID]?.footprint ?? .single
+        let footprint = footprint(of: placements[index], entities: entities)
         guard let anchor = footprint.clampedAnchor(near: cell, in: board) else { return }
         let origin = placements[index].anchor
         guard anchor != origin else { return }
@@ -46,7 +51,7 @@ extension SheetLayout {
             $0.id != id && !covered.isDisjoint(with: cells(of: $0, entities: entities))
         }
         if displaced.count == 1, let other = displaced.first, other.anchor == anchor,
-           (entities[other.entityID]?.footprint ?? .single) == footprint,
+           self.footprint(of: other, entities: entities) == footprint,
            let otherIndex = placements.firstIndex(where: { $0.id == other.id }) {
             placements[otherIndex].anchor = origin
         } else {
@@ -62,9 +67,20 @@ extension SheetLayout {
         placements.removeAll { $0.id == id }
     }
 
-    mutating func flip(_ id: UUID) {
+    /// Turns a placement to face the other way. A shape that is not the
+    /// same both ways round is mirrored where it stands, which can cover
+    /// different cells: it is nudged if it no longer fits there, and
+    /// whatever it now lands on is removed.
+    mutating func flip(_ id: UUID, entities: [UUID: EntityTraits]) {
         guard let index = placements.firstIndex(where: { $0.id == id }) else { return }
-        placements[index].facing = placements[index].facing.flipped
+        var flipped = placements[index]
+        flipped.facing = flipped.facing.flipped
+        let footprint = footprint(of: flipped, entities: entities)
+        guard let anchor = footprint.clampedAnchor(near: flipped.anchor, in: board) else { return }
+        flipped.anchor = anchor
+        let covered = Set(footprint.cells(at: anchor))
+        placements[index] = flipped
+        placements = placements.filter { $0.id == id || covered.isDisjoint(with: cells(of: $0, entities: entities)) }
     }
 
     /// Single-cell entities start out facing their pair partner, squaring

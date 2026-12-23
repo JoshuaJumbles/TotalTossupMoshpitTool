@@ -98,9 +98,9 @@ struct SheetEditingTests {
     @Test func flippingAndRemoving() throws {
         var layout = SheetLayout()
         let placed = layout.place(human, near: cell(0, 0), entities: entities)!
-        layout.flip(placed.id)
+        layout.flip(placed.id, entities: entities)
         #expect(layout.placements[0].facing == .left)
-        layout.flip(placed.id)
+        layout.flip(placed.id, entities: entities)
         #expect(layout.placements[0].facing == .right)
         layout.remove(placed.id)
         #expect(layout.placements.isEmpty)
@@ -181,5 +181,114 @@ struct SheetBrowserTests {
         first.modifiedAt = start.addingTimeInterval(100)
         #expect(SheetSort.recent.sorted([second, third, first]).map(\.name) == ["First", "Third", "Second"])
         #expect(SheetSort.oldest.sorted([second, third, first]).map(\.name) == ["First", "Second", "Third"])
+    }
+}
+
+/// A shape that is not the same both ways round lies mirrored when its
+/// entity faces left.
+struct MirroredShapeTests {
+    /// Two cells along the bottom with a third above the right one.
+    static let bend = Footprint([.init(rows: 0, columns: 0), .init(rows: 0, columns: 1), .init(rows: 1, columns: 1)])
+    let serpent = EntityTraits(team: .demon, strength: 3, footprint: MirroredShapeTests.bend)
+    let human = EntityTraits(team: .human, strength: 1)
+
+    var entities: [UUID: EntityTraits] { [serpent.id: serpent, human.id: human] }
+
+    private func cell(_ row: Int, _ column: Int) -> GridCell { GridCell(row: row, column: column) }
+
+    @Test func mirroringFlipsWithinTheBoundingBox() {
+        let mirrored = Self.bend.mirrored
+        #expect(mirrored.offsets == [.init(rows: 0, columns: 0), .init(rows: 0, columns: 1), .init(rows: 1, columns: 0)])
+        #expect(mirrored.mirrored == Self.bend)
+        #expect(Self.bend.facing(.right) == Self.bend)
+        #expect(Self.bend.facing(.left) == mirrored)
+        #expect(Footprint.largeSquare.mirrored == .largeSquare)
+        // A shape that does not cover its own anchor keeps its bounding box.
+        let hook = Footprint([.init(rows: 0, columns: 1), .init(rows: 1, columns: 0), .init(rows: 1, columns: 1)])
+        #expect(hook.mirrored.offsets == [.init(rows: 0, columns: 0), .init(rows: 1, columns: 0), .init(rows: 1, columns: 1)])
+    }
+
+    @Test func flippingMirrorsTheCellsCovered() {
+        var layout = SheetLayout()
+        let placed = layout.place(serpent, near: cell(0, 0), entities: entities)!
+        #expect(Set(layout.cells(of: placed, entities: entities)) == [cell(0, 0), cell(0, 1), cell(1, 1)])
+        layout.flip(placed.id, entities: entities)
+        #expect(layout.placements[0].anchor == cell(0, 0))
+        #expect(Set(layout.cells(of: layout.placements[0], entities: entities)) == [cell(0, 0), cell(0, 1), cell(1, 0)])
+    }
+
+    @Test func flippingRemovesWhatTheShapeLandsOn() {
+        var layout = SheetLayout()
+        let placed = layout.place(serpent, near: cell(0, 0), entities: entities)!
+        let kept = layout.place(human, near: cell(1, 2), entities: entities)!
+        // The corner the shape leaves open, which it covers once mirrored.
+        layout.place(human, near: cell(1, 0), entities: entities)
+        #expect(layout.placements.count == 3)
+        layout.flip(placed.id, entities: entities)
+        #expect(Set(layout.placements.map(\.id)) == [placed.id, kept.id])
+    }
+
+    @Test func aCellFreedByFlippingCanBeFilled() {
+        var layout = SheetLayout()
+        let placed = layout.place(serpent, near: cell(0, 0), entities: entities)!
+        layout.flip(placed.id, entities: entities)
+        layout.place(human, near: cell(1, 1), entities: entities)
+        #expect(layout.placements.count == 2)
+        #expect(layout.placement(at: cell(1, 0), entities: entities)?.id == placed.id)
+    }
+
+    @Test func theRulesCountTheMirroredCells() {
+        var layout = SheetLayout()
+        let placed = layout.place(serpent, near: cell(0, 0), entities: entities)!
+        layout.flip(placed.id, entities: entities)
+        let analysis = SheetAnalysis(layout, entities: entities)
+        #expect(analysis.occupants[cell(1, 0)]?.id == placed.id)
+        #expect(analysis.occupants[cell(1, 1)] == nil)
+        #expect(analysis.strength(of: .demon) == 9)
+    }
+
+    @Test func aFlipThatNoLongerFitsIsNudgedOntoTheBoard() {
+        // On a square board, only the upper cell of the bend is on the grid:
+        // the anchor is in the buffer's corner. Mirrored there, none would be.
+        var layout = SheetLayout(board: .square)
+        let placed = layout.place(serpent, near: cell(-1, -1), entities: entities)!
+        #expect(placed.anchor == cell(-1, -1))
+        layout.flip(placed.id, entities: entities)
+        let flipped = layout.placements[0]
+        #expect(flipped.facing == .left)
+        #expect(Self.bend.mirrored.fits(at: flipped.anchor, in: .square))
+    }
+
+    @Test func swappingNeedsTheSameShapeTheSameWayRound() {
+        var layout = SheetLayout()
+        let first = layout.place(serpent, near: cell(0, 0), entities: entities)!
+        let second = layout.place(serpent, near: cell(2, 0), entities: entities)!
+        layout.flip(second.id, entities: entities)
+        layout.move(first.id, near: cell(2, 0), entities: entities)
+        // Not a swap: the mirrored one is in the way and is removed.
+        #expect(layout.placements.map(\.id) == [first.id])
+    }
+
+    @MainActor @Test func theExportListsTheMirroredCells() {
+        let entity = Entity(name: "Serpent", team: .demon, strength: 3, footprint: Self.bend)
+        var layout = SheetLayout()
+        let traits = [entity.uuid: entity.traits]
+        let placed = layout.place(entity.traits, near: cell(0, 0), entities: traits)!
+        layout.flip(placed.id, entities: traits)
+        let document = SheetDocument(sheet: Sheet(name: "Bend", layout: layout), library: [entity])
+        #expect(document.placements[0].facing == .left)
+        #expect(Set(document.placements[0].cells) == ["0000", "0001", "0100"])
+        // The entity itself is always described facing right.
+        #expect(document.entities[0].footprint == Self.bend)
+    }
+}
+
+@MainActor
+struct MirroredPlaceholderTests {
+    @Test func theBadgeStaysOnItsCellOfTheShape() {
+        let bend = MirroredShapeTests.bend
+        #expect(bend.badgeOffset(facing: .right) == .init(rows: 0, columns: 0))
+        #expect(bend.badgeOffset(facing: .left) == .init(rows: 0, columns: 1))
+        #expect(bend.mirrored.offsets.contains(bend.badgeOffset(facing: .left)))
     }
 }

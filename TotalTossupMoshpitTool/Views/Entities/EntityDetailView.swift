@@ -50,16 +50,16 @@ struct EntityDetailView: View {
             } header: {
                 Text("Shape")
             } footer: {
-                Text("The cells this entity covers on a sheet. Its strength counts once for each cell.")
+                Text("The cells this entity covers on a sheet when it faces right. Facing left, the shape is mirrored. Its strength counts once for each cell.")
             }
 
             Section {
-                artRow(.left)
                 artRow(.right)
+                artRow(.left)
             } header: {
                 Text("Art")
             } footer: {
-                Text("A facing without art of its own shows the other facing mirrored.")
+                Text("One drawing is enough: the other facing shows it mirrored. Add a second only for an entity that should not be mirrored.")
             }
 
             numberSection
@@ -79,7 +79,7 @@ struct EntityDetailView: View {
             } header: {
                 Text("Damage Markings")
             } footer: {
-                Text("An SVG drawn over the art. It is carried along when the library is exported.")
+                Text("An SVG drawn over the right-facing art, mirrored with it when the entity faces left. It is carried along when the library is exported.")
             }
 
             Section {
@@ -199,8 +199,8 @@ struct EntityDetailView: View {
             EntityArtView(entity: entity, facing: side, maxPixels: 200)
                 .frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(side == .left ? "Left" : "Right")
-                Text(own != nil ? "Own art" : entity.art(facing: side) != nil ? "Mirrored" : "No art")
+                Text(side == .left ? "Facing Left" : "Facing Right")
+                Text(own != nil ? "Own art" : entity.art(facing: side) != nil ? "Mirrored from facing \(side.flipped.rawValue)" : "No art")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

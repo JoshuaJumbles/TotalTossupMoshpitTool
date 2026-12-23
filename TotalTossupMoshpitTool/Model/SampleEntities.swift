@@ -14,7 +14,8 @@ enum SampleEntities {
         for entity in entities { context.insert(entity) }
         // Two without art, to show the stand-in drawn for each shape.
         let bend = Footprint([.init(rows: 0, columns: 0), .init(rows: 0, columns: 1), .init(rows: 1, columns: 1)])
-        context.insert(Entity(name: "Serpent", team: .demon, strength: 3, footprint: bend))
+        let serpent = Entity(name: "Serpent", team: .demon, strength: 3, footprint: bend)
+        context.insert(serpent)
         context.insert(Entity(name: "Giant", team: .human, strength: 8, footprint: .rectangle(rows: 2, columns: 1)))
         let full = layout(using: entities)
         context.insert(Sheet(name: "Kings and Behemoths", layout: full))
@@ -32,6 +33,12 @@ enum SampleEntities {
         var started = SheetLayout()
         for (index, entity) in entities.filter({ $0.footprint == .single }).enumerated() {
             started.place(entity.traits, near: GridCell(row: 0, column: index), entities: traits)
+        }
+        // The bent shape facing each way, to show it mirrored.
+        let withSerpent = traits.merging([serpent.uuid: serpent.traits]) { first, _ in first }
+        started.place(serpent.traits, near: GridCell(row: 2, column: 0), entities: withSerpent)
+        if let other = started.place(serpent.traits, near: GridCell(row: 2, column: 2), entities: withSerpent) {
+            started.flip(other.id, entities: withSerpent)
         }
         context.insert(Sheet(name: "Work in Progress", layout: started))
         context.insert(Sheet(name: "Tall Overhang", layout: tallLayout(using: entities)))
@@ -53,8 +60,9 @@ enum SampleEntities {
             entity.rightArt = art(team: spec.1, facing: .right)
             // The chest, and larger on the large entities.
             entity.numberMarker = NumberMarker(point: .init(x: 0.5, y: 0.48), scale: spec.3 == .single ? 1 : 1.6)
-            // Leave some without left-facing art to show the mirrored fallback.
-            if index.isMultiple(of: 2) {
+            // Most have one drawing, mirrored to face left. A few have a
+            // left-facing drawing of their own.
+            if index.isMultiple(of: 3) {
                 entity.leftArt = art(team: spec.1, facing: .left)
             }
             if spec.2 >= 3 {

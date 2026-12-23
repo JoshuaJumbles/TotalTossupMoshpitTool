@@ -43,6 +43,17 @@ struct Footprint: Hashable, Codable, Sendable {
 
     static let largeSquare = rectangle(rows: 2, columns: 2)
 
+    /// The shape flipped left to right inside its bounding box.
+    var mirrored: Footprint {
+        Footprint(offsets.map { Offset(rows: $0.rows, columns: columns - 1 - $0.columns) })
+    }
+
+    /// The shape as it lies for a facing. A shape is defined facing right;
+    /// facing left it is mirrored, like the art drawn on it.
+    func facing(_ facing: Facing) -> Footprint {
+        facing == .right ? self : mirrored
+    }
+
     var cellCount: Int { offsets.count }
     var rows: Int { (offsets.map(\.rows).max() ?? 0) + 1 }
     var columns: Int { (offsets.map(\.columns).max() ?? 0) + 1 }

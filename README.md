@@ -34,6 +34,17 @@ off the board counts 12. Every square is worth 3 HP wherever it is, and the
 two teams must have the same HP, so they must hang the same number of squares
 over the edge.
 
+## Facing
+
+An entity is drawn and shaped facing right. Facing left, everything about it
+is mirrored: its art, its damage markings and its shape, so an L-shaped
+entity covers the mirrored cells. The shape mirrors inside its bounding box,
+so the anchor cell stays put. Flipping an entity on a sheet removes whatever
+its mirrored shape lands on, as placing it there would.
+
+One drawing is enough. An entity that should not be mirrored can have a
+left-facing drawing of its own, drawn to the mirrored shape.
+
 ## Strength numbers
 
 An entity's strength can be drawn onto its art by the app, so the art itself
@@ -76,7 +87,9 @@ folder. Each entity in the manifest gives the paths of its left and right art
 and its damage SVG. Entity ids are the same in both exports.
 
 A shape is a list of offsets from its anchor: `rows` counts up and `columns`
-counts right.
+counts right. It describes the entity facing right. A placement facing left
+covers the mirrored shape, column offset `c` becoming `columns - 1 - c`; its
+`cells` in a sheet export already allow for that.
 
 An entity with a strength number drawn on its art has a `number` in both
 exports: `x` and `y` give the number's centre when the entity faces right, as
