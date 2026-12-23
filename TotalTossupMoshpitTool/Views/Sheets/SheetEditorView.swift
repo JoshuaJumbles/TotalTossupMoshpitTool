@@ -88,7 +88,7 @@ struct SheetEditorView: View {
                     case .entities: tray
                     case .rooms: roomPanel
                     }
-                    WarningsView(issues: analysis.issues)
+                    BalanceView(setup: analysis.balanceSetup, issues: analysis.issues, stepsAside: isWide)
                 }
                 .frame(maxWidth: isWide ? 520 : nil)
             }
@@ -471,14 +471,32 @@ struct StrengthTotalsView: View {
 /// The rules a layout breaks, or a note that it breaks none.
 struct WarningsView: View {
     let issues: [LayoutIssue]
+    /// Said of a layout that breaks no rules, in place of the usual note.
+    var praise: String?
+    /// Warnings about how the sheet plays rather than how it is laid out.
+    var cautions: [String] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
                 if issues.isEmpty {
-                    Label("This sheet follows every rule.", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
-                } else {
+                    if let praise {
+                        Label {
+                            Text(praise).foregroundStyle(.secondary)
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                        .accessibilityLabel("This sheet follows every rule. \(praise)")
+                    } else {
+                        Label("This sheet follows every rule.", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    }
+                }
+                ForEach(cautions, id: \.self) { caution in
+                    Label(caution, systemImage: "exclamationmark.triangle.fill")
+                        .symbolRenderingMode(.multicolor)
+                }
+                if !issues.isEmpty {
                     ForEach(issues, id: \.self) { issue in
                         Label(issue.message, systemImage: "exclamationmark.triangle.fill")
                             .symbolRenderingMode(.multicolor)

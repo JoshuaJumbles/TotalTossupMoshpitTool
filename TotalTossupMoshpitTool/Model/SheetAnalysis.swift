@@ -76,6 +76,10 @@ struct SheetAnalysis: Sendable {
     private var teams: [GridCell: Team] = [:]
     private var strengths: [GridCell: Int] = [:]
     private var squares: [Team: Int] = [:]
+    /// Each team's squares by room, for working out how the sheet plays.
+    private(set) var balanceGroups: [SheetBalance.Group] = Team.allCases.flatMap { team in
+        RoomMap.rooms.map { SheetBalance.Group(team: team, room: $0, squares: []) }
+    }
     private let rooms: RoomMap
 
     /// - Parameter entities: the library, keyed by entity id.
@@ -91,6 +95,15 @@ struct SheetAnalysis: Sendable {
             let covered = entity.footprint.facing(placement.facing).cells(at: placement.anchor)
             let onGrid = covered.filter(\.isOnGrid)
             squares[entity.team, default: 0] += covered.count
+            // Squares hanging off the grid are in no room of their own; they
+            // share the room the rest of the entity stands in.
+            if let home = onGrid.first.map({ layout.rooms[$0] }) {
+                for cell in covered {
+                    let room = cell.isOnGrid ? layout.rooms[cell] : home
+                    let group = balanceGroups.firstIndex { $0.team == entity.team && $0.room == room }!
+                    balanceGroups[group].squares.append(.init(strength: entity.strength, isOnGrid: cell.isOnGrid))
+                }
+            }
             if onGrid.isEmpty || !covered.allSatisfy(layout.board.contains) {
                 issues.append(.offGrid(placement: placement.id))
                 flaggedCells.formUnion(onGrid)
