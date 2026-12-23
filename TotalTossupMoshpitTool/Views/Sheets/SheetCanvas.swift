@@ -130,7 +130,7 @@ struct SheetCanvas: View {
                     .offset(x: metrics.gridFrame.minX, y: metrics.gridFrame.minY)
                 ForEach(layout.placements) { placement in
                     let entity = entities[placement.entityID]
-                    let covered = (entity?.footprint ?? .single).cells(at: placement.anchor)
+                    let covered = (entity?.footprint ?? .single).facing(placement.facing).cells(at: placement.anchor)
                     let frame = metrics.frame(of: covered)
                     Group {
                         if let entity {

@@ -12,13 +12,14 @@ final class Entity {
     var name: String = ""
     var team: Team = Team.human
     var strength: Int = 1
-    /// The footprint as JSON; use `footprint`.
+    /// The footprint when facing right, as JSON; use `footprint`.
     var footprintData: Data = Data()
-    /// Art with the strength number drawn into it needs a drawing for each
-    /// facing. Art that leaves the number to `numberMarker` needs only one.
+    /// One drawing is enough: the other facing shows it mirrored. Art with
+    /// the strength number drawn into it needs a drawing for each facing.
     @Attribute(.externalStorage) var leftArt: Data?
     @Attribute(.externalStorage) var rightArt: Data?
-    /// An SVG drawn over the art to mark damage.
+    /// An SVG drawn over the right-facing art to mark damage, mirrored with
+    /// the shape when the entity faces left.
     @Attribute(.externalStorage) var damageSVG: Data?
     /// Where the strength number is drawn on the art, as JSON; use
     /// `numberMarker`. Empty when the number is not drawn.

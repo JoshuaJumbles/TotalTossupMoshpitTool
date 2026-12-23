@@ -38,7 +38,9 @@ struct EntityRecord: Codable, Equatable {
     var name: String
     var team: Team
     var strength: Int
-    /// The cells covered, as offsets up and to the right of the anchor cell.
+    /// The cells covered when facing right, as offsets up and to the right
+    /// of the anchor cell. Facing left, the shape is mirrored inside its
+    /// bounding box, so the anchor stays where it is.
     var footprint: Footprint
 
     /// Where the strength number is drawn on the art. Left out when the

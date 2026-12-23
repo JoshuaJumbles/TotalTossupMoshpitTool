@@ -88,7 +88,7 @@ struct SheetAnalysis: Sendable {
                 issues.append(.missingEntity(placement: placement.id))
                 continue
             }
-            let covered = entity.footprint.cells(at: placement.anchor)
+            let covered = entity.footprint.facing(placement.facing).cells(at: placement.anchor)
             let onGrid = covered.filter(\.isOnGrid)
             squares[entity.team, default: 0] += covered.count
             if onGrid.isEmpty || !covered.allSatisfy(layout.board.contains) {

@@ -259,7 +259,7 @@ struct SheetEditorView: View {
                     .fontWeight(.medium)
                 Spacer()
                 Button("Flip", systemImage: "arrow.left.and.right.righttriangle.left.righttriangle.right") {
-                    edit { $0.flip(selection) }
+                    edit { $0.flip(selection, entities: traits) }
                 }
                 Button("Remove", systemImage: "trash", role: .destructive) {
                     edit { $0.remove(selection) }

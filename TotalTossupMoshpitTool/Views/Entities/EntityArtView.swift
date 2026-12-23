@@ -23,7 +23,10 @@ struct EntityArtView: View {
                 placeholder
             }
             if showsDamage, let svg = entity.damageSVG {
+                // Markings are drawn for the right-facing shape and follow
+                // it when it is mirrored.
                 SVGOverlayView(svg: svg)
+                    .scaleEffect(x: facing == .left ? -1 : 1)
                     .allowsHitTesting(false)
             }
         }
@@ -50,13 +53,15 @@ struct EntityArtView: View {
     /// strength sit on the anchor cell, so the rest of the shape stays clear.
     private var placeholder: some View {
         GeometryReader { proxy in
-            let footprint = entity.footprint
+            let footprint = entity.footprint.facing(facing)
             let bounds = CGRect(origin: .zero, size: proxy.size)
-            let line = max(footprint.frame(of: footprint.badgeOffset, in: bounds).width * 0.02, 1)
+            // The symbol stays on the same cell of the shape as it mirrors.
+            let badgeOffset = entity.footprint.badgeOffset(facing: facing)
+            let line = max(footprint.frame(of: badgeOffset, in: bounds).width * 0.02, 1)
             // Inset, so the stroke along the outline stays inside the view.
             let rect = bounds.insetBy(dx: line / 2, dy: line / 2)
             let outline = footprint.outline(in: rect)
-            let badge = footprint.frame(of: footprint.badgeOffset, in: rect)
+            let badge = footprint.frame(of: badgeOffset, in: rect)
             let side = badge.width
             ZStack(alignment: .topLeading) {
                 outline
@@ -113,6 +118,12 @@ extension Footprint {
     var badgeOffset: Offset {
         let anchor = Offset(rows: 0, columns: 0)
         return offsets.contains(anchor) ? anchor : offsets[0]
+    }
+
+    /// The badge cell's place in the shape as it lies for a facing.
+    func badgeOffset(facing: Facing) -> Offset {
+        let offset = badgeOffset
+        return facing == .right ? offset : Offset(rows: offset.rows, columns: columns - 1 - offset.columns)
     }
 
     /// Where one cell of the shape is drawn when the whole shape is fitted,
