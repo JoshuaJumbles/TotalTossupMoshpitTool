@@ -82,6 +82,11 @@ the right way round. An entity with a drawing for each facing has a spot for
 each. The size is a share of one grid cell, 0.34 of its side at the standard
 size, so numbers match across a sheet whatever each entity's shape.
 
+The digits are hand drawn: ten drawings, 0 to 9, in `Assets.xcassets/Digits`,
+each black on a clear 400 by 500 canvas with the digit in the middle. The app
+adds the white edge around them. To change the look, replace the drawings and
+keep the canvas size.
+
 Entities whose art has the number drawn in are left as they are until Draw on
 Art is turned on.
 
