@@ -45,6 +45,30 @@ its mirrored shape lands on, as placing it there would.
 One drawing is enough. An entity that should not be mirrored can have a
 left-facing drawing of its own, drawn to the mirrored shape.
 
+## Balance
+
+Once every cell is filled, the editor shows how the sheet plays: the humans'
+chance of winning it, the average number of rounds, and under the figures the
+range nine plays in ten fall in and the time that takes at Total Tossup Live's
+pace of 11 seconds a round. The figures follow a drag as it happens. The
+chance turns orange more than 5 points from even.
+
+A round is four flips landing on one cell, whose entity marks the other
+team's squares in its room, one mark for each point of strength. Every square
+takes two wounds before any is knocked out by a third, and the weakest go
+first. A knocked-out cell the flips land on is a strength 1 attack by the
+other team. The menu beside the figures chooses how many knockouts lose the
+sheet, from the first up to six.
+
+The figures are exact, not sampled. All that matters about a position is how
+many marks each team has taken in each room, so which enemy an attacker
+chooses to mark changes nothing, and neither does where an entity stands
+within its room. A square hanging off the grid adds health to its entity's
+room but never attacks. With two rooms and five or more knockouts to lose,
+each team can lose every square of a different room and leave nobody able to
+finish; the editor says how often that happens, and the chance shown is then
+the humans' share of the plays that do end.
+
 ## Strength numbers
 
 An entity's strength can be drawn onto its art by the app, so the art itself
