@@ -30,7 +30,7 @@ struct NumberMarker: Codable, Equatable, Sendable {
     /// side. It is tied to the cell, not the entity, so numbers read evenly
     /// across a sheet whatever each entity's shape.
     static let standardSize = 0.34
-    static let scaleRange = 0.5...2.5
+    static let scaleRange = 0.4...1.75
 
     /// The number's size as a fraction of one grid cell's side.
     var size: Double { Self.standardSize * scale }
