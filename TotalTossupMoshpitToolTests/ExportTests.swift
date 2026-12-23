@@ -169,3 +169,24 @@ struct NumberExportTests {
         #expect(try darkPixels(in: numbered, around: centre) > 100)
     }
 }
+
+@MainActor
+struct StrengthDigitTests {
+    @Test func everyDigitHasADrawing() throws {
+        var sizes: Set<CGSize> = []
+        for digit in 0...9 {
+            let image = try #require(UIImage(named: StrengthDigits.name(for: digit)), "no drawing for \(digit)")
+            sizes.insert(image.size)
+        }
+        // One canvas size, so digits swap without moving or resizing.
+        #expect(sizes.count == 1)
+        for strength in Entity.strengthRange {
+            #expect(StrengthDigits.names(for: strength) == [StrengthDigits.name(for: strength)])
+        }
+    }
+
+    @Test func aLongerNumberIsSpelledDigitByDigit() {
+        #expect(StrengthDigits.names(for: 12) == ["Digits/1", "Digits/2"])
+        #expect(StrengthDigits.names(for: -3) == ["Digits/0"])
+    }
+}

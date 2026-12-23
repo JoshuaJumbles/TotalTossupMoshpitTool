@@ -83,32 +83,67 @@ struct EntityArtView: View {
     }
 }
 
-/// A strength number as drawn on art: one look for every entity, with a
-/// white edge so it stands out from whatever is drawn beneath it.
+/// A strength number as drawn on art: the hand-drawn digits, the same for
+/// every entity, with a white edge so the number stands out from whatever
+/// is drawn beneath it.
 struct StrengthNumberView: View {
     let strength: Int
-    /// The font size, in points.
+    /// The size of the number, in points: the digits stand about 0.72 of
+    /// this tall, as a typeface's would at this font size.
     let size: CGFloat
 
     private static let edgeSteps = 16
 
     var body: some View {
-        let digit = Text("\(strength)")
-            .font(.system(size: size, weight: .black, design: .rounded))
-        let edge = size * 0.09
+        let edge = size * StrengthDigits.edge
         ZStack {
-            // Copies of the digit in a ring make the edge. Unlike a shadow
+            // Copies of the number in a ring make the edge. Unlike a shadow
             // it stays crisp, and it comes out the same in exported images.
             ForEach(0..<Self.edgeSteps, id: \.self) { step in
                 let angle = Double(step) / Double(Self.edgeSteps) * 2 * .pi
-                digit
+                digits(template: true)
                     .foregroundStyle(.white)
                     .offset(x: cos(angle) * edge, y: sin(angle) * edge)
             }
-            digit.foregroundStyle(.black)
+            digits(template: false)
         }
         .fixedSize()
         .accessibilityHidden(true)
+    }
+
+    private func digits(template: Bool) -> some View {
+        let height = size * StrengthDigits.height
+        // Each digit is drawn in the middle of a wide canvas, so the
+        // canvases of a longer number overlap to bring the digits together.
+        return HStack(spacing: -height * StrengthDigits.overlap) {
+            ForEach(Array(StrengthDigits.names(for: strength).enumerated()), id: \.offset) { _, name in
+                Image(decorative: name)
+                    .renderingMode(template ? .template : .original)
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(height: height)
+            }
+        }
+    }
+}
+
+/// The hand-drawn digits in the asset catalog: ten drawings on canvases of
+/// one size, black on clear, each digit in the middle of its canvas.
+enum StrengthDigits {
+    /// A canvas's height against the number's size. The ink fills 0.83 of
+    /// the canvas, which makes the digits 0.72 of the size tall.
+    static let height = 0.72 / 0.83
+    /// How far neighbouring canvases overlap, against a canvas's height.
+    static let overlap = 0.3
+    /// The white edge's width against the number's size.
+    static let edge = 0.035
+
+    static func name(for digit: Int) -> String { "Digits/\(digit)" }
+
+    /// The drawings that spell a number, most significant digit first.
+    static func names(for number: Int) -> [String] {
+        String(max(number, 0)).compactMap(\.wholeNumberValue).map(name(for:))
     }
 }
 
