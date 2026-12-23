@@ -92,7 +92,7 @@ struct EntityTests {
     }
 
     @Test func artIsDownsized() throws {
-        let image = try #require(ArtCache.downsample(SampleEntities.art(team: .human, strength: 1, facing: .left), maxPixels: 100))
+        let image = try #require(ArtCache.downsample(SampleEntities.art(team: .human, facing: .left), maxPixels: 100))
         #expect(max(image.size.width, image.size.height) == 100)
     }
 }
@@ -134,5 +134,76 @@ struct PlaceholderShapeTests {
         let expected = CGRect(x: 50, y: 0, width: 100, height: 200)
         #expect(abs(bounds.minX - expected.minX) < 0.01 && abs(bounds.minY - expected.minY) < 0.01, "\(bounds)")
         #expect(abs(bounds.maxX - expected.maxX) < 0.01 && abs(bounds.maxY - expected.maxY) < 0.01, "\(bounds)")
+    }
+}
+
+@MainActor
+struct NumberMarkerTests {
+    @Test func anEntityHasNoNumberUntilOneIsPlaced() {
+        let entity = Entity(team: .human, strength: 3)
+        #expect(entity.numberMarker == nil)
+        #expect(entity.numberPoint(facing: .right) == nil)
+        entity.numberMarker = NumberMarker()
+        #expect(entity.numberPoint(facing: .right) == .init(x: 0.5, y: 0.5))
+        entity.numberMarker = nil
+        #expect(entity.numberMarkerData.isEmpty)
+    }
+
+    @Test func theNumberMirrorsWithMirroredArt() {
+        let entity = Entity(team: .human)
+        entity.setArt(Data([1]), facing: .right)
+        entity.numberMarker = NumberMarker(point: .init(x: 0.3, y: 0.6))
+        #expect(entity.numberPoint(facing: .right) == .init(x: 0.3, y: 0.6))
+        #expect(entity.numberPoint(facing: .left) == .init(x: 0.7, y: 0.6))
+    }
+
+    @Test func movingItInOneFacingMovesTheOtherWhenMirrored() {
+        let entity = Entity(team: .demon)
+        entity.setArt(Data([1]), facing: .left)
+        entity.numberMarker = NumberMarker()
+        // Quarters, which mirror without rounding.
+        entity.moveNumber(to: .init(x: 0.25, y: 0.4), facing: .left)
+        #expect(entity.numberPoint(facing: .left) == .init(x: 0.25, y: 0.4))
+        #expect(entity.numberPoint(facing: .right) == .init(x: 0.75, y: 0.4))
+    }
+
+    @Test func separateDrawingsKeepASpotEach() {
+        let entity = Entity(team: .demon)
+        entity.setArt(Data([1]), facing: .left)
+        entity.setArt(Data([2]), facing: .right)
+        entity.numberMarker = NumberMarker(point: .init(x: 0.3, y: 0.5))
+        // Until the left one is placed, it starts from the mirrored spot.
+        #expect(entity.numberPoint(facing: .left) == .init(x: 0.7, y: 0.5))
+        entity.moveNumber(to: .init(x: 0.6, y: 0.2), facing: .left)
+        #expect(entity.numberPoint(facing: .left) == .init(x: 0.6, y: 0.2))
+        #expect(entity.numberPoint(facing: .right) == .init(x: 0.3, y: 0.5))
+        // Dropping one drawing goes back to mirroring the right-facing spot.
+        entity.setArt(nil, facing: .left)
+        #expect(entity.numberPoint(facing: .left) == .init(x: 0.7, y: 0.5))
+    }
+
+    @Test func aSpotStaysOnTheArt() {
+        #expect(NumberMarker.Point(x: 1.4, y: -0.2) == .init(x: 1, y: 0))
+    }
+
+    @Test func sizeIsAShareOfOneCell() {
+        #expect(NumberMarker(scale: 2).size == NumberMarker.standardSize * 2)
+    }
+
+    @Test func theExportCarriesTheNumber() throws {
+        let entity = Entity(team: .human, strength: 5, footprint: .largeSquare)
+        #expect(EntityRecord(entity).number == nil)
+        entity.setArt(Data([1]), facing: .right)
+        entity.numberMarker = NumberMarker(point: .init(x: 0.25, y: 0.5), leftPoint: .init(x: 0.1, y: 0.1), scale: 1.5)
+        // A left spot only counts when the left facing has its own drawing.
+        var number = try #require(EntityRecord(entity).number)
+        #expect(number == .init(x: 0.25, y: 0.5, left: nil, size: NumberMarker.standardSize * 1.5))
+        entity.setArt(Data([2]), facing: .left)
+        number = try #require(EntityRecord(entity).number)
+        #expect(number.left == .init(x: 0.1, y: 0.1))
+    }
+
+    @Test func sampleEntitiesCarryTheirNumbers() {
+        #expect(SampleEntities.make().allSatisfy { $0.numberMarker != nil })
     }
 }

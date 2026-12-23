@@ -34,6 +34,22 @@ off the board counts 12. Every square is worth 3 HP wherever it is, and the
 two teams must have the same HP, so they must hang the same number of squares
 over the edge.
 
+## Strength numbers
+
+An entity's strength can be drawn onto its art by the app, so the art itself
+carries no number and a change of strength needs no new drawing. On the
+entity's screen, turn on Draw on Art, drag on the preview to place the number
+and size it with the slider under the preview.
+
+The spot is kept as a fraction of the art's frame. When one facing is the
+other's art mirrored, the number moves to the mirrored spot and still reads
+the right way round. An entity with a drawing for each facing has a spot for
+each. The size is a share of one grid cell, 0.34 of its side at the standard
+size, so numbers match across a sheet whatever each entity's shape.
+
+Entities whose art has the number drawn in are left as they are until Draw on
+Art is turned on.
+
 ## Exports
 
 A sheet exports as a PNG and a JSON file. The JSON (`total-tossup-moshpit.sheet`,
@@ -61,6 +77,13 @@ and its damage SVG. Entity ids are the same in both exports.
 
 A shape is a list of offsets from its anchor: `rows` counts up and `columns`
 counts right.
+
+An entity with a strength number drawn on its art has a `number` in both
+exports: `x` and `y` give the number's centre when the entity faces right, as
+fractions of the shape's bounding box from its left and top edges, and `size`
+is the height of its type as a fraction of one grid cell's side. Facing left
+the centre is at `1 - x`, unless `left` gives a spot of its own. Sheet images
+have the number drawn in; the art in a library export does not.
 
 ## iCloud sync
 

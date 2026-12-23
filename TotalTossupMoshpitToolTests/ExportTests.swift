@@ -133,3 +133,39 @@ struct ExportTests {
         #expect(Exporter.fileExtension(for: Data("junk".utf8)) == "png")
     }
 }
+
+@MainActor
+struct NumberExportTests {
+    /// How many pixels of a 100 pixel square around a point are near black.
+    private func darkPixels(in image: UIImage, around centre: CGPoint) throws -> Int {
+        let cg = try #require(image.cgImage)
+        let scale = CGFloat(cg.width) / image.size.width
+        let side = Int(100 * scale)
+        let rect = CGRect(x: Int(centre.x * scale) - side / 2, y: Int(centre.y * scale) - side / 2, width: side, height: side)
+        let crop = try #require(cg.cropping(to: rect))
+        var bytes = [UInt8](repeating: 0, count: side * side * 4)
+        let context = try #require(CGContext(
+            data: &bytes, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: side, height: side))
+        return stride(from: 0, to: bytes.count, by: 4).count { bytes[$0] < 60 && bytes[$0 + 1] < 60 && bytes[$0 + 2] < 60 }
+    }
+
+    @Test func theSheetImageHasTheNumberDrawnIn() throws {
+        let clear = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).pngData { _ in }
+        let entity = Entity(team: .human, strength: 8)
+        entity.setArt(clear, facing: .right)
+        var layout = SheetLayout()
+        layout.place(entity.traits, near: GridCell(row: 3, column: 0), entities: [entity.uuid: entity.traits])
+        // The top-left cell of a 800 point sheet is 200 points across.
+        let centre = CGPoint(x: 100, y: 100)
+
+        let plain = try #require(Exporter.image(of: layout, library: [entity], side: 800))
+        #expect(try darkPixels(in: plain, around: centre) == 0)
+
+        entity.numberMarker = NumberMarker()
+        let numbered = try #require(Exporter.image(of: layout, library: [entity], side: 800))
+        #expect(try darkPixels(in: numbered, around: centre) > 100)
+    }
+}
