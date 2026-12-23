@@ -77,6 +77,7 @@ enum LibrarySnapshot {
                 entity.team.rawValue,
                 "\(entity.strength)",
                 entity.footprintData.base64EncodedString(),
+                entity.numberMarkerData.base64EncodedString(),
                 "\(entity.artChangedAt.timeIntervalSinceReferenceDate)",
             ].joined(separator: "|")
         }

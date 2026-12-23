@@ -41,6 +41,10 @@ struct EntityRecord: Codable, Equatable {
     /// The cells covered, as offsets up and to the right of the anchor cell.
     var footprint: Footprint
 
+    /// Where the strength number is drawn on the art. Left out when the
+    /// number is not drawn, as with art that has it drawn in already.
+    var number: NumberRecord?
+
     /// Paths inside a library bundle. Left out of sheet exports, which
     /// carry no art.
     var art: ArtPaths?
@@ -51,7 +55,35 @@ struct EntityRecord: Codable, Equatable {
         var right: String?
     }
 
+    struct NumberRecord: Codable, Equatable {
+        /// The centre of the number when the entity faces right, as
+        /// fractions of the footprint's bounding box: `x` from its left
+        /// edge, `y` from its top.
+        var x: Double
+        var y: Double
+        /// The centre when it faces left. Left out when that is the same
+        /// spot mirrored, `1 - x`.
+        var left: Spot?
+        /// The height of the number's type as a fraction of one grid
+        /// cell's side.
+        var size: Double
+
+        struct Spot: Codable, Equatable {
+            var x: Double
+            var y: Double
+        }
+    }
+
     init(_ entity: Entity) {
+        if let marker = entity.numberMarker {
+            let left = entity.hasSeparateDrawings ? marker.leftPoint : nil
+            number = NumberRecord(
+                x: marker.point.x,
+                y: marker.point.y,
+                left: left.map { .init(x: $0.x, y: $0.y) },
+                size: marker.size
+            )
+        }
         id = entity.uuid
         name = entity.displayName
         team = entity.team

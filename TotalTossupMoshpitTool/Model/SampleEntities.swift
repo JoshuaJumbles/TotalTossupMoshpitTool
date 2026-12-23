@@ -50,10 +50,12 @@ enum SampleEntities {
         ]
         return specs.enumerated().map { index, spec in
             let entity = Entity(name: spec.0, team: spec.1, strength: spec.2, footprint: spec.3)
-            entity.rightArt = art(team: spec.1, strength: spec.2, facing: .right)
+            entity.rightArt = art(team: spec.1, facing: .right)
+            // The chest, and larger on the large entities.
+            entity.numberMarker = NumberMarker(point: .init(x: 0.5, y: 0.48), scale: spec.3 == .single ? 1 : 1.6)
             // Leave some without left-facing art to show the mirrored fallback.
             if index.isMultiple(of: 2) {
-                entity.leftArt = art(team: spec.1, strength: spec.2, facing: .left)
+                entity.leftArt = art(team: spec.1, facing: .left)
             }
             if spec.2 >= 3 {
                 entity.damageSVG = Data(damageSVG.utf8)
@@ -102,9 +104,9 @@ enum SampleEntities {
         return layout
     }
 
-    /// A stick figure with its strength on its chest, one arm raised on the
-    /// side it faces.
-    static func art(team: Team, strength: Int, facing: Facing) -> Data {
+    /// A stick figure with one arm raised on the side it faces. Its chest
+    /// is left clear for the strength number.
+    static func art(team: Team, facing: Facing) -> Data {
         let size = CGSize(width: 600, height: 600)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -136,13 +138,6 @@ enum SampleEntities {
                 fill.setFill(); shape.fill()
                 UIColor.black.setStroke(); shape.lineWidth = 12; shape.stroke()
             }
-
-            let number = NSAttributedString(string: "\(strength)", attributes: [
-                .font: UIFont.systemFont(ofSize: 150, weight: .black),
-                .foregroundColor: UIColor.black,
-            ])
-            let bounds = number.size()
-            number.draw(at: CGPoint(x: 300 - bounds.width / 2, y: 290 - bounds.height / 2))
         }
     }
 

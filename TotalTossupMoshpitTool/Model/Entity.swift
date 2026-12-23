@@ -14,12 +14,15 @@ final class Entity {
     var strength: Int = 1
     /// The footprint as JSON; use `footprint`.
     var footprintData: Data = Data()
-    /// The art has the strength number drawn on it, so each facing is its
-    /// own drawing rather than a mirror image.
+    /// Art with the strength number drawn into it needs a drawing for each
+    /// facing. Art that leaves the number to `numberMarker` needs only one.
     @Attribute(.externalStorage) var leftArt: Data?
     @Attribute(.externalStorage) var rightArt: Data?
     /// An SVG drawn over the art to mark damage.
     @Attribute(.externalStorage) var damageSVG: Data?
+    /// Where the strength number is drawn on the art, as JSON; use
+    /// `numberMarker`. Empty when the number is not drawn.
+    var numberMarkerData: Data = Data()
     var createdAt: Date = Date.now
     /// Changes whenever the art or damage markings do, so cached images can
     /// be told apart and synced changes noticed without reading the files.
@@ -37,6 +40,28 @@ final class Entity {
     var footprint: Footprint {
         get { (try? JSONDecoder().decode(Footprint.self, from: footprintData)) ?? .single }
         set { footprintData = (try? JSONEncoder().encode(newValue)) ?? Data() }
+    }
+
+    /// Where the strength number is drawn on the art, or nil to leave the
+    /// art as it is.
+    var numberMarker: NumberMarker? {
+        get { try? JSONDecoder().decode(NumberMarker.self, from: numberMarkerData) }
+        set { numberMarkerData = newValue.flatMap { try? JSONEncoder().encode($0) } ?? Data() }
+    }
+
+    /// Whether each facing has its own drawing, so neither is a mirror image.
+    var hasSeparateDrawings: Bool { leftArt != nil && rightArt != nil }
+
+    /// Where the number sits on the art for a facing.
+    func numberPoint(facing: Facing) -> NumberMarker.Point? {
+        numberMarker?.point(facing: facing, separateDrawings: hasSeparateDrawings)
+    }
+
+    /// Moves the number as it appears in one facing.
+    func moveNumber(to point: NumberMarker.Point, facing: Facing) {
+        guard var marker = numberMarker else { return }
+        marker.move(to: point, facing: facing, separateDrawings: hasSeparateDrawings)
+        numberMarker = marker
     }
 
     /// The name, or a description such as "Demon 4" when it has none.

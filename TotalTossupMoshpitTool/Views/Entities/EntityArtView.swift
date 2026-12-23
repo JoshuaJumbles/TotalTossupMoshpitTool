@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// An entity as it appears on a sheet: its art for one facing, optionally
-/// with the damage markings on top. Entities without art get a stand-in.
+/// An entity as it appears on a sheet: its art for one facing with its
+/// strength number, optionally with the damage markings on top. Entities
+/// without art get a stand-in.
 struct EntityArtView: View {
     let entity: Entity
     var facing: Facing = .right
@@ -27,8 +28,22 @@ struct EntityArtView: View {
             }
         }
         .aspectRatio(CGFloat(footprint.columns) / CGFloat(footprint.rows), contentMode: .fit)
+        .overlay { number }
         .accessibilityElement()
         .accessibilityLabel("\(entity.displayName), strength \(entity.strength), facing \(facing.rawValue)")
+    }
+
+    /// The strength, drawn where the entity's marker puts it. The stand-in
+    /// for missing art shows the strength itself.
+    @ViewBuilder private var number: some View {
+        if entity.art(facing: facing) != nil, let marker = entity.numberMarker, let point = entity.numberPoint(facing: facing) {
+            GeometryReader { proxy in
+                let cell = proxy.size.width / CGFloat(entity.footprint.columns)
+                StrengthNumberView(strength: entity.strength, size: cell * marker.size)
+                    .position(x: proxy.size.width * point.x, y: proxy.size.height * point.y)
+            }
+            .allowsHitTesting(false)
+        }
     }
 
     /// The entity's shape, dashed, in its team's shade. The symbol and
@@ -60,6 +75,35 @@ struct EntityArtView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
+    }
+}
+
+/// A strength number as drawn on art: one look for every entity, with a
+/// white edge so it stands out from whatever is drawn beneath it.
+struct StrengthNumberView: View {
+    let strength: Int
+    /// The font size, in points.
+    let size: CGFloat
+
+    private static let edgeSteps = 16
+
+    var body: some View {
+        let digit = Text("\(strength)")
+            .font(.system(size: size, weight: .black, design: .rounded))
+        let edge = size * 0.09
+        ZStack {
+            // Copies of the digit in a ring make the edge. Unlike a shadow
+            // it stays crisp, and it comes out the same in exported images.
+            ForEach(0..<Self.edgeSteps, id: \.self) { step in
+                let angle = Double(step) / Double(Self.edgeSteps) * 2 * .pi
+                digit
+                    .foregroundStyle(.white)
+                    .offset(x: cos(angle) * edge, y: sin(angle) * edge)
+            }
+            digit.foregroundStyle(.black)
+        }
+        .fixedSize()
+        .accessibilityHidden(true)
     }
 }
 

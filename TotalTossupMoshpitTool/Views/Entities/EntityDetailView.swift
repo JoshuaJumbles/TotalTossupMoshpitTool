@@ -14,6 +14,8 @@ struct EntityDetailView: View {
     @State private var isImporting = false
     @State private var importError: String?
     @State private var confirmsDelete = false
+    /// Where the number was when the drag under way began.
+    @State private var dragOrigin: NumberMarker.Point?
 
     private enum ImportTarget {
         case art(Facing)
@@ -59,6 +61,8 @@ struct EntityDetailView: View {
             } footer: {
                 Text("A facing without art of its own shows the other facing mirrored.")
             }
+
+            numberSection
 
             Section {
                 HStack {
@@ -106,6 +110,15 @@ struct EntityDetailView: View {
     private var preview: some View {
         VStack(spacing: 12) {
             EntityArtView(entity: entity, facing: facing, showsDamage: showsDamage, maxPixels: 1200)
+                .overlay {
+                    if entity.numberMarker != nil, entity.art(facing: facing) != nil {
+                        GeometryReader { proxy in
+                            Color.clear
+                                .contentShape(Rectangle())
+                                .gesture(numberDrag(in: proxy.size))
+                        }
+                    }
+                }
                 .frame(maxWidth: .infinity)
                 .frame(height: 240)
             Picker("Facing", selection: $facing) {
@@ -113,12 +126,71 @@ struct EntityDetailView: View {
                 Text("Facing Right").tag(Facing.right)
             }
             .pickerStyle(.segmented)
+            // Beside the preview, so the number can be watched while it is sized.
+            if let marker = entity.numberMarker, entity.art(facing: facing) != nil {
+                HStack(spacing: 12) {
+                    Image(systemName: "textformat.size.smaller")
+                    Slider(
+                        value: Binding(get: { marker.scale }, set: { entity.numberMarker?.scale = $0 }),
+                        in: NumberMarker.scaleRange
+                    )
+                    .accessibilityLabel("Number size")
+                    Image(systemName: "textformat.size.larger")
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+            }
             if entity.damageSVG != nil {
                 Toggle("Show damage markings", isOn: $showsDamage)
                     .padding(.horizontal, 4)
             }
         }
         .padding(.vertical, 8)
+    }
+
+    /// Dragging anywhere on the art moves the number by the same distance,
+    /// so a finger never has to cover it.
+    private func numberDrag(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                guard let origin = dragOrigin ?? entity.numberPoint(facing: facing) else { return }
+                dragOrigin = origin
+                let point = NumberMarker.Point(
+                    x: origin.x + drag.translation.width / size.width,
+                    y: origin.y + drag.translation.height / size.height
+                )
+                entity.moveNumber(to: point, facing: facing)
+            }
+            .onEnded { _ in dragOrigin = nil }
+    }
+
+    private var numberSection: some View {
+        let hasArt = entity.leftArt != nil || entity.rightArt != nil
+        return Section {
+            Toggle("Draw on Art", isOn: Binding(
+                get: { entity.numberMarker != nil },
+                set: { entity.numberMarker = $0 ? NumberMarker() : nil }
+            ))
+            .disabled(!hasArt)
+            if entity.numberMarker != nil {
+                Button("Centre on Art") {
+                    entity.numberMarker?.leftPoint = nil
+                    entity.numberMarker?.point = NumberMarker().point
+                }
+            }
+        } header: {
+            Text("Strength Number")
+        } footer: {
+            if !hasArt {
+                Text("Import art to place the number on it.")
+            } else if entity.numberMarker == nil {
+                Text("Draws the strength on the art, for art that does not have the number drawn in.")
+            } else if entity.hasSeparateDrawings {
+                Text("Drag on the preview to move the number and use the slider under it to size it. Each facing has its own art, so place it once for each.")
+            } else {
+                Text("Drag on the preview to move the number and use the slider under it to size it. It follows the art when the entity faces the other way and still reads the right way round.")
+            }
+        }
     }
 
     private func artRow(_ side: Facing) -> some View {
