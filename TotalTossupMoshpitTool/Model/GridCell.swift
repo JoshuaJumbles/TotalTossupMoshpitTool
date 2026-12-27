@@ -66,6 +66,18 @@ struct GridCell: Hashable, Codable, Sendable, Comparable {
     /// two such pairs: 0 on the left and 1 on the right.
     var pairInRow: Int { column / 2 }
 
+    /// The first three flips, as printed on the board between the pair's
+    /// two cells: `O` for 0 and `X` for 1. `OOO` is the bottom left pair,
+    /// `OOX` the bottom right and `XXX` the top right.
+    var pairLabel: String {
+        String(flipLabel.dropLast().map { $0 == "0" ? "O" : "X" })
+    }
+
+    /// The pair and the side of it the last flip lands on: `OOX left`.
+    var pairDescription: String {
+        "\(pairLabel) \(column.isMultiple(of: 2) ? "left" : "right")"
+    }
+
     /// The other cell the last flip could have landed on.
     var pairPartner: GridCell { GridCell(row: row, column: column ^ 1) }
 

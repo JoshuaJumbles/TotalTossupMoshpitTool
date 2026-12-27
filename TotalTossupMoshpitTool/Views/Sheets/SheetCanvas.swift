@@ -48,6 +48,25 @@ struct BoardMetrics {
         return CGSize(width: frame.minX, height: frame.minY)
     }
 
+    /// The pair label's letter size, against a cell's side.
+    static let pairLabelSize = 0.15
+    /// How far down its row a pair's label sits, against a cell's side.
+    static let pairLabelDrop = 0.15
+
+    /// The middle of a pair's label: on the line between its two cells,
+    /// near the top of the row, clear of art that fills the cells.
+    func pairLabelCentre(of pair: GridCell) -> CGPoint {
+        let frame = frame(of: [pair, pair.pairPartner])
+        return CGPoint(x: frame.midX, y: frame.minY + cell * Self.pairLabelDrop)
+    }
+
+    /// The stretch of the line between a pair's cells left out for its label.
+    func pairLabelGap(of pair: GridCell) -> ClosedRange<CGFloat> {
+        let centre = pairLabelCentre(of: pair).y
+        let half = cell * Self.pairLabelSize * 0.55
+        return (centre - half)...(centre + half)
+    }
+
     /// The two ends of the bold line along one wall.
     func segment(for wall: RoomMap.Wall) -> (start: CGPoint, end: CGPoint) {
         let first = frame(of: [wall.first])
@@ -68,7 +87,7 @@ struct BoardMetrics {
     }
 }
 
-/// Draws a layout: the grid, the coin-flip labels and the entities. It does
+/// Draws a layout: the grid, the pair labels and the entities. It does
 /// no editing itself, so the editor and exports can share it.
 struct SheetCanvas: View {
     let layout: SheetLayout
@@ -82,7 +101,7 @@ struct SheetCanvas: View {
     var flagged: Set<GridCell> = []
     /// Tints room B so the two rooms can be told apart while painting them.
     var tintsRooms = false
-    /// The coin-flip labels are left off thumbnails, where they are too small to read.
+    /// The pair labels are left off thumbnails, where they are too small to read.
     var showsLabels = true
     /// Outlines the buffer's squares, to show while editing where an entity
     /// can hang over the edge.
@@ -105,7 +124,6 @@ struct SheetCanvas: View {
                                         Color.accentColor.opacity(0.25)
                                     }
                                 }
-                                .border(Color.primary.opacity(0.25), width: 0.5)
                         } else if showsBuffer {
                             Rectangle()
                                 .strokeBorder(Color.primary.opacity(0.18), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -122,6 +140,7 @@ struct SheetCanvas: View {
                     .frame(width: cell, height: cell)
                     .offset(metrics.origin(of: [gridCell]))
                 }
+                gridLines(metrics)
                 // The grid's border goes under the entities, so one hanging
                 // over an edge is drawn across it.
                 Rectangle()
@@ -142,7 +161,7 @@ struct SheetCanvas: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    // Leave room above a single-cell entity for its label.
+                    // Leave room above a single-cell entity for its pair's label.
                     .padding(.top, covered.count == 1 && showsLabels ? cell * 0.2 : cell * 0.06)
                     .padding([.horizontal, .bottom], cell * 0.06)
                     .frame(width: frame.width, height: frame.height)
@@ -153,17 +172,6 @@ struct SheetCanvas: View {
                         }
                     }
                     .offset(x: frame.minX, y: frame.minY)
-                }
-                ForEach(showsLabels ? GridCell.all : [], id: \.self) { gridCell in
-                    Text(gridCell.flipLabel)
-                        .font(.system(size: cell * 0.13, weight: .bold, design: .monospaced))
-                        // A halo keeps the label readable over large art.
-                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
-                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
-                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
-                        .padding(.top, cell * 0.04)
-                        .frame(width: cell, height: cell, alignment: .top)
-                        .offset(metrics.origin(of: [gridCell]))
                 }
                 ForEach(flagged.sorted(), id: \.self) { gridCell in
                     Rectangle()
@@ -182,6 +190,21 @@ struct SheetCanvas: View {
                 .frame(width: metrics.size.width, height: metrics.size.height)
                 // The line's square ends would otherwise poke past the border.
                 .clipShape(Path(metrics.gridFrame))
+                // Last, so a warning border or a room line along the same edge
+                // runs behind the label rather than through it.
+                ForEach(showsLabels ? Self.pairs : [], id: \.self) { pair in
+                    let centre = metrics.pairLabelCentre(of: pair)
+                    Text(pair.pairLabel)
+                        .font(.system(size: cell * BoardMetrics.pairLabelSize, weight: .heavy, design: .rounded))
+                        .tracking(cell * 0.012)
+                        // A halo keeps the label readable over large art.
+                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
+                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
+                        .shadow(color: Color(.systemBackground), radius: cell * 0.012)
+                        .fixedSize()
+                        .position(centre)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(width: metrics.size.width, height: metrics.size.height, alignment: .topLeading)
             // An entity the board has no room for is cut off at its edge
@@ -189,6 +212,45 @@ struct SheetCanvas: View {
             .clipped()
         }
         .aspectRatio(BoardMetrics(board: layout.board, cell: 1).aspectRatio, contentMode: .fit)
+    }
+
+    /// The left cell of every pair, which stands for the pair.
+    static let pairs = GridCell.all.filter { $0.column.isMultiple(of: 2) }
+
+    /// The lines of the grid. The lines around a pair are the stronger ones;
+    /// the line between a pair's two cells is fine and breaks for the label.
+    private func gridLines(_ metrics: BoardMetrics) -> some View {
+        let cell = metrics.cell
+        let grid = metrics.gridFrame
+        return ZStack {
+            Path { path in
+                for line in 1..<GridCell.gridSize {
+                    let y = grid.minY + CGFloat(line) * cell
+                    path.move(to: CGPoint(x: grid.minX, y: y))
+                    path.addLine(to: CGPoint(x: grid.maxX, y: y))
+                }
+                for column in stride(from: 2, to: GridCell.gridSize, by: 2) {
+                    let x = grid.minX + CGFloat(column) * cell
+                    path.move(to: CGPoint(x: x, y: grid.minY))
+                    path.addLine(to: CGPoint(x: x, y: grid.maxY))
+                }
+            }
+            .stroke(Color.primary.opacity(0.55), lineWidth: max(cell * 0.012, 1))
+            Path { path in
+                for pair in Self.pairs {
+                    let frame = metrics.frame(of: [pair])
+                    let gap = showsLabels ? metrics.pairLabelGap(of: pair) : nil
+                    path.move(to: CGPoint(x: frame.maxX, y: frame.minY))
+                    if let gap {
+                        path.addLine(to: CGPoint(x: frame.maxX, y: gap.lowerBound))
+                        path.move(to: CGPoint(x: frame.maxX, y: gap.upperBound))
+                    }
+                    path.addLine(to: CGPoint(x: frame.maxX, y: frame.maxY))
+                }
+            }
+            .stroke(Color.primary.opacity(0.35), lineWidth: max(cell * 0.006, 0.5))
+        }
+        .frame(width: metrics.size.width, height: metrics.size.height)
     }
 
     /// The pairs are shaded in a checkerboard, as on the printed sheets.

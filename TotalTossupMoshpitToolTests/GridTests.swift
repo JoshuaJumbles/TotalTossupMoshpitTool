@@ -37,6 +37,32 @@ struct GridCellTests {
         }
     }
 
+    @Test func aPairIsLabelledByItsFirstThreeFlips() {
+        #expect(GridCell(row: 0, column: 0).pairLabel == "OOO")
+        #expect(GridCell(row: 0, column: 3).pairLabel == "OOX")
+        #expect(GridCell(row: 3, column: 2).pairLabel == "XXX")
+        #expect(GridCell(row: 2, column: 1).pairLabel == "XOO")
+        #expect(GridCell(row: 1, column: 2).pairLabel == "OXX")
+        for cell in GridCell.all {
+            #expect(cell.pairLabel == cell.pairPartner.pairLabel)
+        }
+        #expect(Set(GridCell.all.map(\.pairLabel)).count == 8)
+        #expect(Set(GridCell.all.map(\.pairDescription)).count == 16)
+        #expect(GridCell(row: 0, column: 2).pairDescription == "OOX left")
+        #expect(GridCell(row: 0, column: 3).pairDescription == "OOX right")
+    }
+
+    @Test func aPairsLabelSitsOnTheLineBetweenItsCells() {
+        let metrics = BoardMetrics(board: .tall, cell: 100)
+        let pair = GridCell(row: 3, column: 2)
+        let centre = metrics.pairLabelCentre(of: pair)
+        #expect(centre.x == metrics.frame(of: [pair]).maxX)
+        #expect(metrics.frame(of: [pair]).contains(CGPoint(x: centre.x - 1, y: centre.y)))
+        let gap = metrics.pairLabelGap(of: pair)
+        #expect(gap.contains(centre.y))
+        #expect(gap.lowerBound > metrics.frame(of: [pair]).minY)
+    }
+
     @Test func neighboursStayOnTheGrid() {
         #expect(GridCell(row: 0, column: 0).neighbours.count == 2)
         #expect(GridCell(row: 0, column: 1).neighbours.count == 3)
