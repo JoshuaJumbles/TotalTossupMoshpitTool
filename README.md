@@ -85,7 +85,8 @@ the humans' share of the plays that do end.
 Art is lifted off the board by a dark shadow cast down and to the right, with
 a white halo around the art and its shadow together, so an entity stands clear
 of a patterned cell. The shadow's edge is slightly soft and the halo's fades
-out over more. The app draws both; the art itself should have neither.
+out over more. In dark mode the two swap, to a white shadow inside a black
+halo; exported images always use the light look. The app draws both; the art itself should have neither.
 The shadow falls the same way whichever way the entity faces, and its size is
 a share of a grid cell, so every entity on a sheet is lifted alike.
 

@@ -293,6 +293,21 @@ struct EntityLiftTests {
         #expect(left.alpha > 150 && left.brightness > 250)
     }
 
+    /// On a dark board the colours swap: a light shadow in a black halo.
+    @Test func invertedArtHasAWhiteShadowInABlackHalo() throws {
+        let lifted = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1, inverted: true)
+        let margin = lifted.margin
+        #expect(try pixel(of: lifted, x: margin + 100, y: margin + 200) == (0, 255))
+        let shadow = try pixel(of: lifted, x: margin + 204, y: margin + 200)
+        #expect(shadow.alpha > 240 && shadow.brightness > 90 && shadow.brightness < 200)
+        let halo = try pixel(of: lifted, x: margin - 5, y: margin + 200)
+        #expect(halo.alpha > 150 && halo.brightness < 5)
+        // The same shape as the light version.
+        let light = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
+        #expect(lifted.margin == light.margin)
+        #expect(try pixel(of: light, x: margin - 5, y: margin + 200).alpha == halo.alpha)
+    }
+
     /// A cell is as wide as the art is when the art fills a wide frame's
     /// width, so the shadow is half the size on a two-cell-wide entity.
     @Test func theLiftIsSizedByTheCellNotTheArt() {
