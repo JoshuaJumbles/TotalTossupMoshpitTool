@@ -10,10 +10,12 @@ struct EntityArtView: View {
     /// The longest side to decode the art at, in pixels.
     var maxPixels = 600
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         let footprint = entity.footprint
         ZStack {
-            if let art = ArtCache.shared.lifted(for: entity, facing: facing, maxPixels: maxPixels) {
+            if let art = ArtCache.shared.lifted(for: entity, facing: facing, maxPixels: maxPixels, inverted: colorScheme == .dark) {
                 GeometryReader { proxy in
                     // The art is fitted into the frame; its shadow and halo
                     // lie in a margin around it and may spill past the frame.
