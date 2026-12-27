@@ -223,7 +223,10 @@ struct EntityLiftTests {
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        return ((Int(bytes[0]) + Int(bytes[1]) + Int(bytes[2])) / 3, Int(bytes[3]))
+        let alpha = Int(bytes[3])
+        guard alpha > 0 else { return (0, 0) }
+        // The colour as it is, not dimmed by how see-through the pixel is.
+        return ((Int(bytes[0]) + Int(bytes[1]) + Int(bytes[2])) * 255 / (3 * alpha), alpha)
     }
 
     /// Art that is black in its left half and clear in its right, 400
@@ -243,21 +246,39 @@ struct EntityLiftTests {
         let lifted = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
         let margin = lifted.margin
         #expect(lifted.artSize == CGSize(width: 400, height: 400))
-        #expect(margin >= 23 && margin <= 26)
+        #expect(margin >= 36 && margin <= 46)
         #expect(lifted.image.size == CGSize(width: 400 + margin * 2, height: 400 + margin * 2))
         // The art itself.
         #expect(try pixel(of: lifted, x: margin + 100, y: margin + 200) == (0, 255))
         // The shadow, just right of the black half and just below it.
-        let right = try pixel(of: lifted, x: margin + 206, y: margin + 200)
-        #expect(right.alpha == 255 && right.brightness > 60 && right.brightness < 150)
-        let below = try pixel(of: lifted, x: margin + 100, y: margin + 406)
-        #expect(below.alpha == 255 && below.brightness > 60 && below.brightness < 150)
+        let right = try pixel(of: lifted, x: margin + 204, y: margin + 200)
+        #expect(right.alpha > 240 && right.brightness > 60 && right.brightness < 170)
+        let below = try pixel(of: lifted, x: margin + 100, y: margin + 404)
+        #expect(below.alpha > 240 && below.brightness > 60 && below.brightness < 170)
         // The halo: past the shadow, and on the sides with no shadow.
-        #expect(try pixel(of: lifted, x: margin + 218, y: margin + 200) == (255, 255))
-        #expect(try pixel(of: lifted, x: margin - 6, y: margin + 200) == (255, 255))
-        #expect(try pixel(of: lifted, x: margin + 100, y: margin - 6) == (255, 255))
+        let past = try pixel(of: lifted, x: margin + 220, y: margin + 200)
+        #expect(past.alpha > 120 && past.brightness > 215)
+        let left = try pixel(of: lifted, x: margin - 5, y: margin + 200)
+        #expect(left.alpha > 150 && left.brightness > 250)
+        let above = try pixel(of: lifted, x: margin + 100, y: margin - 5)
+        #expect(above.alpha > 150 && above.brightness > 250)
         // Clear beyond the halo.
         #expect(try pixel(of: lifted, x: margin + 300, y: margin + 200).alpha == 0)
+    }
+
+    /// The shadow's edge fades a little; the halo's fades over more.
+    @Test func theHaloIsSofterThanTheShadow() throws {
+        let lifted = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
+        let margin = lifted.margin
+        // Leftwards from the art, where there is only halo: how many
+        // pixels are neither solid nor clear.
+        let fade = try (1...Int(margin)).count { step in
+            let alpha = try pixel(of: lifted, x: margin - CGFloat(step), y: margin + 200).alpha
+            return alpha > 12 && alpha < 243
+        }
+        #expect(fade >= 8)
+        #expect(EntityLift.haloSoftness > EntityLift.shadowSoftness)
+        #expect(EntityLift.shadowSoftness > 0)
     }
 
     @Test func mirroredArtKeepsItsShadowOnTheRight() throws {
@@ -266,9 +287,10 @@ struct EntityLiftTests {
         // The black half is now on the right.
         #expect(try pixel(of: lifted, x: margin + 300, y: margin + 200) == (0, 255))
         #expect(try pixel(of: lifted, x: margin + 100, y: margin + 200).alpha == 0)
-        let right = try pixel(of: lifted, x: margin + 406, y: margin + 200)
-        #expect(right.alpha == 255 && right.brightness > 60 && right.brightness < 150)
-        #expect(try pixel(of: lifted, x: margin + 194, y: margin + 200) == (255, 255))
+        let right = try pixel(of: lifted, x: margin + 404, y: margin + 200)
+        #expect(right.alpha > 240 && right.brightness > 60 && right.brightness < 170)
+        let left = try pixel(of: lifted, x: margin + 195, y: margin + 200)
+        #expect(left.alpha > 150 && left.brightness > 250)
     }
 
     /// A cell is as wide as the art is when the art fills a wide frame's
@@ -277,6 +299,6 @@ struct EntityLiftTests {
         let single = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
         let double = LiftedArt(halfBlack, mirrored: false, columns: 2, rows: 2)
         #expect(double.margin < single.margin)
-        #expect(double.margin >= 12 && double.margin <= 14)
+        #expect(double.margin >= 18 && double.margin <= 24)
     }
 }
