@@ -1,3 +1,5 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import ImageIO
 import UIKit
 
@@ -60,8 +62,13 @@ enum EntityLift {
     static let shadowOffset = 0.03
     /// How dark the shadow is.
     static let shadowInk = 0.6
+    /// How soft the shadow's edge is: a little.
+    static let shadowSoftness = 0.007
     /// The halo's width.
-    static let halo = 0.028
+    static let halo = 0.03
+    /// How soft the halo's edge is: more than the shadow's, so it fades
+    /// into the cell rather than ending at a line.
+    static let haloSoftness = 0.014
     /// How many copies of the outline, in a ring, make up the halo.
     static let haloSteps = 24
 }
@@ -90,8 +97,12 @@ final class LiftedArt {
         let cell = fitsWidth ? size.width / CGFloat(columns) : size.height / CGFloat(rows)
         let offset = cell * EntityLift.shadowOffset
         let halo = cell * EntityLift.halo
-        let margin = (offset + halo).rounded(.up) + 1
+        let shadowBlur = cell * EntityLift.shadowSoftness
+        let haloBlur = cell * EntityLift.haloSoftness
+        // A softened edge fades out over about three times its softness.
+        let margin = (offset + max(halo + haloBlur * 3, shadowBlur * 3)).rounded(.up) + 1
         let frame = CGRect(origin: CGPoint(x: margin, y: margin), size: size)
+        let canvas = CGSize(width: size.width + margin * 2, height: size.height + margin * 2)
 
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
@@ -108,12 +119,16 @@ final class LiftedArt {
                 context.fill(CGRect(origin: .zero, size: size), blendMode: .sourceIn)
             }
         }
+        // One layer of the picture, on the full canvas, with its edges softened.
+        func layer(softness: CGFloat, _ draw: () -> Void) -> UIImage {
+            let sharp = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in draw() }
+            return Self.softened(sharp, by: softness) ?? sharp
+        }
         let white = silhouette(.white)
         let dark = silhouette(.black)
-        let canvas = CGSize(width: size.width + margin * 2, height: size.height + margin * 2)
-        image = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
-            // The halo: the outline and the shadow's outline, each spread
-            // by copies in a ring.
+        // The halo: the outline and the shadow's outline, each spread by
+        // copies in a ring.
+        let haloLayer = layer(softness: haloBlur) {
             for step in 0..<EntityLift.haloSteps {
                 let angle = Double(step) / Double(EntityLift.haloSteps) * 2 * .pi
                 let ring = frame.offsetBy(dx: cos(angle) * halo, dy: sin(angle) * halo)
@@ -122,7 +137,17 @@ final class LiftedArt {
             }
             white.draw(in: frame)
             white.draw(in: frame.offsetBy(dx: offset, dy: offset))
-            dark.draw(in: frame.offsetBy(dx: offset, dy: offset), blendMode: .normal, alpha: EntityLift.shadowInk)
+        }
+        let shadowLayer = layer(softness: shadowBlur) {
+            dark.draw(in: frame.offsetBy(dx: offset, dy: offset))
+        }
+        let whole = CGRect(origin: .zero, size: canvas)
+        image = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
+            haloLayer.draw(in: whole)
+            // White under the shadow, so its soft edge fades to white rather
+            // than to whatever is on the board.
+            white.draw(in: frame.offsetBy(dx: offset, dy: offset))
+            shadowLayer.draw(in: whole, blendMode: .normal, alpha: EntityLift.shadowInk)
             if mirrored {
                 context.cgContext.translateBy(x: canvas.width, y: 0)
                 context.cgContext.scaleBy(x: -1, y: 1)
@@ -131,5 +156,19 @@ final class LiftedArt {
         }
         artSize = size
         self.margin = margin
+    }
+
+    private static let context = CIContext()
+
+    /// An image with its edges blurred, on the same canvas.
+    private static func softened(_ image: UIImage, by radius: CGFloat) -> UIImage? {
+        guard radius > 0, let input = CIImage(image: image) else { return nil }
+        let blur = CIFilter.gaussianBlur()
+        blur.inputImage = input
+        blur.radius = Float(radius)
+        guard let output = blur.outputImage, let result = context.createCGImage(output, from: input.extent) else {
+            return nil
+        }
+        return UIImage(cgImage: result)
     }
 }
