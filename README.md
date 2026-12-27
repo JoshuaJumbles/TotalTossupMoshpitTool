@@ -13,6 +13,10 @@ row (`00` at the bottom, `11` at the top) and the last two choose the column
 (`00` on the left, `11` on the right). The last flip always decides between a
 human and a demon, so each row is two side-by-side pairs holding one of each.
 
+The pairs are shaded in a checkerboard. A shaded pair is filled with short
+dashes scattered at every angle, in a dim ink; the pattern is generated, and
+is the same every time a sheet is drawn or exported.
+
 The board labels each pair rather than each cell, with the first three flips
 written as `O` for 0 and `X` for 1: `OOO` is the bottom left pair, `OOX` the
 bottom right and `XXX` the top right. The label sits in the middle of the line

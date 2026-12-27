@@ -119,7 +119,12 @@ struct SheetCanvas: View {
                     Group {
                         if gridCell.isOnGrid {
                             Rectangle()
-                                .fill(Self.isShaded(gridCell) ? Color(.systemGray5) : Color(.systemBackground))
+                                .fill(Color(.systemBackground))
+                                .overlay {
+                                    if Self.isShaded(gridCell) {
+                                        ShadePattern(cell: gridCell)
+                                    }
+                                }
                                 .overlay {
                                     if tintsRooms, layout.rooms[gridCell] == 1 {
                                         Color.accentColor.opacity(0.25)
