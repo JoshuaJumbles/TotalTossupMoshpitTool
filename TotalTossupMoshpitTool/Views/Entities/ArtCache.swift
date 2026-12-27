@@ -26,14 +26,14 @@ final class ArtCache {
     /// The art for a facing with its drop shadow and halo drawn in, turned
     /// the way the entity faces. Made once and kept, as it takes dozens of
     /// passes over the drawing.
-    func lifted(for entity: Entity, facing: Facing, maxPixels: Int) -> LiftedArt? {
+    func lifted(for entity: Entity, facing: Facing, maxPixels: Int, inverted: Bool = false) -> LiftedArt? {
         guard let art = image(for: entity, facing: facing, maxPixels: maxPixels) else { return nil }
         let footprint = entity.footprint
-        let key = "\(entity.uuid)|\(facing.rawValue)|\(art.isMirrored)|\(entity.artChangedAt.timeIntervalSinceReferenceDate)|\(maxPixels)|\(footprint.columns)x\(footprint.rows)" as NSString
+        let key = "\(entity.uuid)|\(facing.rawValue)|\(art.isMirrored)|\(entity.artChangedAt.timeIntervalSinceReferenceDate)|\(maxPixels)|\(footprint.columns)x\(footprint.rows)|\(inverted)" as NSString
         if let cached = lifts.object(forKey: key) {
             return cached
         }
-        let lifted = LiftedArt(art.image, mirrored: art.isMirrored, columns: footprint.columns, rows: footprint.rows)
+        let lifted = LiftedArt(art.image, mirrored: art.isMirrored, columns: footprint.columns, rows: footprint.rows, inverted: inverted)
         lifts.setObject(lifted, forKey: key)
         return lifted
     }
@@ -55,7 +55,8 @@ final class ArtCache {
 
 /// How art is lifted off the board: a dark shadow cast down and to the
 /// right, and a white halo around the art and its shadow together, so an
-/// entity stands clear of a patterned cell. Sizes are shares of a cell's
+/// entity stands clear of a patterned cell. On a dark board the two swap:
+/// a white shadow inside a black halo. Sizes are shares of a cell's
 /// side, so every entity on a sheet is lifted alike.
 enum EntityLift {
     /// How far the shadow falls, across and down.
@@ -89,7 +90,9 @@ final class LiftedArt {
     ///     shadow falls to the right either way.
     ///   - columns: The width, in cells, of the frame the art is fitted into.
     ///   - rows: The height, in cells, of that frame.
-    init(_ art: UIImage, mirrored: Bool, columns: Int, rows: Int) {
+    ///   - inverted: Swaps the two colours, for a dark board: a white
+    ///     shadow inside a black halo.
+    init(_ art: UIImage, mirrored: Bool, columns: Int, rows: Int, inverted: Bool = false) {
         let size = CGSize(width: art.size.width * art.scale, height: art.size.height * art.scale)
         // The side of one cell, in the art's pixels, once the art is fitted
         // into its frame.
@@ -124,8 +127,8 @@ final class LiftedArt {
             let sharp = UIGraphicsImageRenderer(size: canvas, format: format).image { _ in draw() }
             return Self.softened(sharp, by: softness) ?? sharp
         }
-        let white = silhouette(.white)
-        let dark = silhouette(.black)
+        let white = silhouette(inverted ? .black : .white)
+        let dark = silhouette(inverted ? .white : .black)
         // The halo: the outline and the shadow's outline, each spread by
         // copies in a ring.
         let haloLayer = layer(softness: haloBlur) {
@@ -144,8 +147,8 @@ final class LiftedArt {
         let whole = CGRect(origin: .zero, size: canvas)
         image = UIGraphicsImageRenderer(size: canvas, format: format).image { context in
             haloLayer.draw(in: whole)
-            // White under the shadow, so its soft edge fades to white rather
-            // than to whatever is on the board.
+            // The halo's colour under the shadow, so its soft edge fades to
+            // that rather than to whatever is on the board.
             white.draw(in: frame.offsetBy(dx: offset, dy: offset))
             shadowLayer.draw(in: whole, blendMode: .normal, alpha: EntityLift.shadowInk)
             if mirrored {
