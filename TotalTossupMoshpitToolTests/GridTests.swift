@@ -151,3 +151,37 @@ struct RoomMapTests {
         #expect(!map.isConnected(0))
     }
 }
+
+struct ShadePatternTests {
+    @Test func aCellsDashesAreTheSameEveryTime() {
+        let cell = GridCell(row: 2, column: 1)
+        #expect(ShadePattern.dashes(in: cell) == ShadePattern.dashes(in: cell))
+        #expect(ShadePattern.dashes(in: cell) != ShadePattern.dashes(in: GridCell(row: 2, column: 2)))
+    }
+
+    @Test func dashesStayShortAndNearTheirCell() {
+        for cell in GridCell.all {
+            for dash in ShadePattern.dashes(in: cell) {
+                let length = hypot(dash.end.x - dash.start.x, dash.end.y - dash.start.y)
+                #expect(length >= ShadePattern.length.lowerBound - 0.0001)
+                #expect(length <= ShadePattern.length.upperBound + 0.0001)
+                for point in [dash.start, dash.end] {
+                    #expect((-0.2...1.2).contains(point.x) && (-0.2...1.2).contains(point.y))
+                }
+            }
+        }
+    }
+
+    /// A dash that crosses the edge between two cells is drawn by both, in
+    /// the same place, so the pattern has no seam inside a pair.
+    @Test func thePatternRunsUnbrokenAcrossAPair() {
+        let left = GridCell(row: 1, column: 2)
+        let fromLeft = ShadePattern.dashes(in: left).map { ($0.start.x - 1, $0.start.y, $0.end.x - 1, $0.end.y) }
+        let fromRight = ShadePattern.dashes(in: left.pairPartner).map { ($0.start.x, $0.start.y, $0.end.x, $0.end.y) }
+        let shared = fromLeft.filter { dash in
+            fromRight.contains { abs($0.0 - dash.0) < 0.0001 && abs($0.1 - dash.1) < 0.0001 && abs($0.2 - dash.2) < 0.0001 && abs($0.3 - dash.3) < 0.0001 }
+        }
+        // The two columns of lattice squares either side of the edge.
+        #expect(shared.count == 2 * (ShadePattern.density + 2))
+    }
+}
