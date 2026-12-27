@@ -15,8 +15,8 @@ human and a demon, so each row is two side-by-side pairs holding one of each.
 
 The board labels each pair rather than each cell, with the first three flips
 written as `O` for 0 and `X` for 1: `OOO` is the bottom left pair, `OOX` the
-bottom right and `XXX` the top right. The label sits on the line between the
-pair's two cells, which breaks for it, and the last flip picks the left or
+bottom right and `XXX` the top right. The label sits in the middle of the line
+between the pair's two cells, which breaks for it, and the last flip picks the left or
 right side. Warnings name a cell the same way, as `OOX left`. Exported data
 keeps the four flips as `0` and `1`.
 

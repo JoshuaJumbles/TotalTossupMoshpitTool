@@ -50,11 +50,12 @@ struct BoardMetrics {
 
     /// The pair label's letter size, against a cell's side.
     static let pairLabelSize = 0.15
-    /// How far down its row a pair's label sits, against a cell's side.
-    static let pairLabelDrop = 0.15
+    /// How far down its row a pair's label sits, against a cell's side:
+    /// halfway, so the two sides of the pair face each other across it.
+    static let pairLabelDrop = 0.5
 
     /// The middle of a pair's label: on the line between its two cells,
-    /// near the top of the row, clear of art that fills the cells.
+    /// halfway down the row.
     func pairLabelCentre(of pair: GridCell) -> CGPoint {
         let frame = frame(of: [pair, pair.pairPartner])
         return CGPoint(x: frame.midX, y: frame.minY + cell * Self.pairLabelDrop)
@@ -161,9 +162,7 @@ struct SheetCanvas: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    // Leave room above a single-cell entity for its pair's label.
-                    .padding(.top, covered.count == 1 && showsLabels ? cell * 0.2 : cell * 0.06)
-                    .padding([.horizontal, .bottom], cell * 0.06)
+                    .padding(cell * 0.06)
                     .frame(width: frame.width, height: frame.height)
                     .overlay {
                         if placement.id == selection {
