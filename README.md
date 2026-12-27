@@ -80,6 +80,14 @@ each team can lose every square of a different room and leave nobody able to
 finish; the editor says how often that happens, and the chance shown is then
 the humans' share of the plays that do end.
 
+## Shadows
+
+Art is lifted off the board by a dark shadow cast down and to the right, with
+a white halo around the art and its shadow together, so an entity stands clear
+of a patterned cell. The app draws both; the art itself should have neither.
+The shadow falls the same way whichever way the entity faces, and its size is
+a share of a grid cell, so every entity on a sheet is lifted alike.
+
 ## Strength numbers
 
 An entity's strength can be drawn onto its art by the app, so the art itself

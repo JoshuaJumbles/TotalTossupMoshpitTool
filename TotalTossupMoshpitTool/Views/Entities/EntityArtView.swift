@@ -13,12 +13,20 @@ struct EntityArtView: View {
     var body: some View {
         let footprint = entity.footprint
         ZStack {
-            if let art = ArtCache.shared.image(for: entity, facing: facing, maxPixels: maxPixels) {
-                Image(uiImage: art.image)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .scaleEffect(x: art.isMirrored ? -1 : 1)
+            if let art = ArtCache.shared.lifted(for: entity, facing: facing, maxPixels: maxPixels) {
+                GeometryReader { proxy in
+                    // The art is fitted into the frame; its shadow and halo
+                    // lie in a margin around it and may spill past the frame.
+                    let scale = min(proxy.size.width / art.artSize.width, proxy.size.height / art.artSize.height)
+                    Image(uiImage: art.image)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(
+                            width: (art.artSize.width + art.margin * 2) * scale,
+                            height: (art.artSize.height + art.margin * 2) * scale
+                        )
+                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                }
             } else {
                 placeholder
             }

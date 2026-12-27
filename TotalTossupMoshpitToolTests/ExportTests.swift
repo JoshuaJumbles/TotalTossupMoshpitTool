@@ -169,3 +169,114 @@ struct NumberExportTests {
         #expect(try darkPixels(in: numbered, around: centre) > 100)
     }
 }
+
+@MainActor
+struct EntityLiftTests {
+    /// The brightness, 0 to 255, of the pixel at a point of an image.
+    private func brightness(of image: UIImage, at point: CGPoint) throws -> Int {
+        let cg = try #require(image.cgImage)
+        let scale = CGFloat(cg.width) / image.size.width
+        let crop = try #require(cg.cropping(to: CGRect(x: Int(point.x * scale), y: Int(point.y * scale), width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Int(bytes[0]) + Int(bytes[1]) + Int(bytes[2])) / 3
+    }
+
+    /// A black square of art in the bottom left cell, which is not shaded:
+    /// the exported image has its shadow to the right and below, and
+    /// nothing but white on the other two sides.
+    @Test func theSheetImageHasTheShadowDrawnIn() throws {
+        let black = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64)).pngData { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        let entity = Entity(team: .human, strength: 1)
+        entity.setArt(black, facing: .right)
+        var layout = SheetLayout()
+        layout.place(entity.traits, near: GridCell(row: 0, column: 0), entities: [entity.uuid: entity.traits])
+        let image = try #require(Exporter.image(of: layout, library: [entity], side: 800))
+
+        // The cell is 200 points across and the art is inset by 12, so it
+        // runs from 12 to 188 across and 612 to 788 down. The shadow falls
+        // 6 points to the right and below.
+        #expect(try brightness(of: image, at: CGPoint(x: 100, y: 700)) < 30)
+        // Sampled above the pair's label, which sits on this edge halfway down.
+        let right = try brightness(of: image, at: CGPoint(x: 191, y: 650))
+        #expect(right > 40 && right < 200)
+        let below = try brightness(of: image, at: CGPoint(x: 100, y: 791))
+        #expect(below > 40 && below < 200)
+        #expect(try brightness(of: image, at: CGPoint(x: 8, y: 650)) > 240)
+        #expect(try brightness(of: image, at: CGPoint(x: 100, y: 608)) > 240)
+    }
+
+    /// The brightness and opacity, 0 to 255, of a pixel of lifted art.
+    private func pixel(of lifted: LiftedArt, x: CGFloat, y: CGFloat) throws -> (brightness: Int, alpha: Int) {
+        let cg = try #require(lifted.image.cgImage)
+        let crop = try #require(cg.cropping(to: CGRect(x: Int(x), y: Int(y), width: 1, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return ((Int(bytes[0]) + Int(bytes[1]) + Int(bytes[2])) / 3, Int(bytes[3]))
+    }
+
+    /// Art that is black in its left half and clear in its right, 400
+    /// pixels square, so a cell is 400 pixels: the shadow falls 12 pixels
+    /// and the halo is 11 wide.
+    private var halfBlack: UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: 400, height: 400), format: format).image { context in
+            UIColor.black.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 200, height: 400))
+        }
+    }
+
+    @Test func theShadowFallsRightAndDownInsideAHalo() throws {
+        let lifted = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
+        let margin = lifted.margin
+        #expect(lifted.artSize == CGSize(width: 400, height: 400))
+        #expect(margin >= 23 && margin <= 26)
+        #expect(lifted.image.size == CGSize(width: 400 + margin * 2, height: 400 + margin * 2))
+        // The art itself.
+        #expect(try pixel(of: lifted, x: margin + 100, y: margin + 200) == (0, 255))
+        // The shadow, just right of the black half and just below it.
+        let right = try pixel(of: lifted, x: margin + 206, y: margin + 200)
+        #expect(right.alpha == 255 && right.brightness > 60 && right.brightness < 150)
+        let below = try pixel(of: lifted, x: margin + 100, y: margin + 406)
+        #expect(below.alpha == 255 && below.brightness > 60 && below.brightness < 150)
+        // The halo: past the shadow, and on the sides with no shadow.
+        #expect(try pixel(of: lifted, x: margin + 218, y: margin + 200) == (255, 255))
+        #expect(try pixel(of: lifted, x: margin - 6, y: margin + 200) == (255, 255))
+        #expect(try pixel(of: lifted, x: margin + 100, y: margin - 6) == (255, 255))
+        // Clear beyond the halo.
+        #expect(try pixel(of: lifted, x: margin + 300, y: margin + 200).alpha == 0)
+    }
+
+    @Test func mirroredArtKeepsItsShadowOnTheRight() throws {
+        let lifted = LiftedArt(halfBlack, mirrored: true, columns: 1, rows: 1)
+        let margin = lifted.margin
+        // The black half is now on the right.
+        #expect(try pixel(of: lifted, x: margin + 300, y: margin + 200) == (0, 255))
+        #expect(try pixel(of: lifted, x: margin + 100, y: margin + 200).alpha == 0)
+        let right = try pixel(of: lifted, x: margin + 406, y: margin + 200)
+        #expect(right.alpha == 255 && right.brightness > 60 && right.brightness < 150)
+        #expect(try pixel(of: lifted, x: margin + 194, y: margin + 200) == (255, 255))
+    }
+
+    /// A cell is as wide as the art is when the art fills a wide frame's
+    /// width, so the shadow is half the size on a two-cell-wide entity.
+    @Test func theLiftIsSizedByTheCellNotTheArt() {
+        let single = LiftedArt(halfBlack, mirrored: false, columns: 1, rows: 1)
+        let double = LiftedArt(halfBlack, mirrored: false, columns: 2, rows: 2)
+        #expect(double.margin < single.margin)
+        #expect(double.margin >= 12 && double.margin <= 14)
+    }
+}
