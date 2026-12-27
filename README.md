@@ -13,6 +13,13 @@ row (`00` at the bottom, `11` at the top) and the last two choose the column
 (`00` on the left, `11` on the right). The last flip always decides between a
 human and a demon, so each row is two side-by-side pairs holding one of each.
 
+The board labels each pair rather than each cell, with the first three flips
+written as `O` for 0 and `X` for 1: `OOO` is the bottom left pair, `OOX` the
+bottom right and `XXX` the top right. The label sits in the middle of the line
+between the pair's two cells, which breaks for it, and the last flip picks the left or
+right side. Warnings name a cell the same way, as `OOX left`. Exported data
+keeps the four flips as `0` and `1`.
+
 An entity has a team, a strength, left- and right-facing art and a damage
 overlay. Most cover one cell; some cover more, and count their strength once
 per cell. A sheet is one room or two, and the bold line between rooms never

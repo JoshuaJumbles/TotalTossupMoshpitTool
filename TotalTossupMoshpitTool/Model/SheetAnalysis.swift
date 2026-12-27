@@ -36,13 +36,13 @@ enum LayoutIssue: Hashable, Sendable {
         case .offGrid:
             "An entity hangs further over the edge than this layout allows."
         case .overlap(let cell):
-            "More than one entity covers \(cell.flipLabel)."
+            "More than one entity covers \(cell.pairDescription)."
         case .emptyCells(let cells):
             cells.count == 1
-                ? "\(cells[0].flipLabel) is empty."
+                ? "\(cells[0].pairDescription) is empty."
                 : "\(cells.count) cells are empty."
         case .pairSameTeam(let first, let team):
-            "\(first.flipLabel) and \(first.pairPartner.flipLabel) are both \(team.rawValue)s; the last flip needs one of each."
+            "Both sides of \(first.pairLabel) are \(team.rawValue)s; the last flip needs one of each."
         case .teamStrengthMismatch(let human, let demon):
             "Humans total \(human) and demons total \(demon)."
         case .teamHealthMismatch(let human, let demon):
