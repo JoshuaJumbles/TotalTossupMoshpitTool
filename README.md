@@ -155,6 +155,18 @@ Debug launch arguments: `-seedSampleEntities YES` replaces the library with
 sample data and keeps it off iCloud; `-debugSimulateImport YES` renames a
 sheet from another context after five seconds to exercise the screen refresh.
 
+## App icon
+
+The icon is a sheet of two rooms in the sunrise palette shared with the
+Unmazing and Bookshelf Poster icons: humans in orange, demons in purple, a
+cream wall down the middle and a cream ring on the selected cell. It is
+drawn by a script, so change the script and run it again rather than
+editing the image:
+
+```bash
+swift tools/make-app-icon.swift TotalTossupMoshpitTool/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+```
+
 ## Roadmap
 
 1. Project bootstrap
